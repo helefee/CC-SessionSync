@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.0/cc_sessionsync-0.6.0-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.1/cc_sessionsync-0.6.1-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,16 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## Account-switch prompt no longer nags (0.6.1)
+
+- **No prompt when nothing is missing:** while Claude Desktop was open, any detected account switch kept showing *waiting for Claude desktop to
+  quit before syncing*, even if the new account already had every session. The app now counts what is missing first and stays quiet when that is
+  zero; the prompt also goes away right after a manual or automatic sync.
+- **Clearer text:** it says whether Claude desktop or the Claude Code CLI switched and how many sessions are missing. If both switch to the same
+  account you get one prompt.
+- **Closing it works:** × silences that switch for good, also after a restart; missing sessions are still added once Claude Desktop quits. A new
+  switch prompts again.
 
 ## Claude Code only (0.6.0)
 

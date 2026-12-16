@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.0/cc_sessionsync-0.6.0-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.1/cc_sessionsync-0.6.1-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -39,6 +39,13 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   检查更新、诊断自检、退出。
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
+
+### 换号提示不再反复出现（0.6.1）
+
+- **不缺会话就不提示**：以前只要 Claude 桌面端开着，检测到换号就一直提示「等待 Claude 桌面端退出后再同步」，哪怕新账号一个会话都不缺。
+  现在先算一遍还差几个，不差就不提示；手动或自动同步过的马上撤掉。
+- **提示写清楚**：是「Claude 桌面端」还是「Claude Code 命令行」换的号、还差几个会话。两端换到同一个账号只提示一次。
+- **点 × 真的不再提示**：同一次换号不再提醒，重开程序也记得；桌面端退出后照样自动补会话。再换号会重新提示。
 
 ### 只保留 Claude Code（0.6.0）
 
