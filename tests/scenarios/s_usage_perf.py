@@ -20,7 +20,7 @@ rows = []
 for i in range(40000):                                          # 一年、4 万条假记录，越近越多
     d = int(rnd.random() ** 3 * 360)
     app, prov, model = rnd.choice(models)
-    ts = now - d * 86400 - rnd.random() * 86400
+    ts = round(now - d * 86400 - rnd.random() * 86400, 3)       # 会话日志的时间只到毫秒；再细的话，午夜前 0.5 毫秒内 SQLite 会进位到第二天，和 Python 对不上
     t = (rnd.randint(1, 80), rnd.randint(1000, 300000), rnd.randint(0, 3000), 0, rnd.randint(10, 3000))
     rows.append(usage.mkrow(f"p{i}", app, "fake", ts, f"s{i % 97}", prov, 1 if app == "claude-desktop" else 0, model, t, 0, 0, "f", proj=f"D:/w/p{i % 23}", pt=pt))
 c = usage._conn(); c.executemany(usage.UPSERT, rows); c.commit(); usage._rollup(c, None)
