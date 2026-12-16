@@ -21,7 +21,7 @@ ok(p.returncode == 0, "every UI fragment has an English entry: " + p.stdout.stri
 
 from cc_sessionsync import i18n, settings, ui, tray
 d = i18n.table()
-ok(len(d) > 1500 and all(not CJK.search(v) for v in d.values()), f"{len(d)} entries, no Chinese left in English values")
+ok(len(d) > 1300 and all(not CJK.search(v) for v in d.values()), f"{len(d)} entries, no Chinese left in English values")
 tr = i18n.translate
 ok(tr("检查更新") == "Check for updates" and tr("隐藏窗口") == "Hide window", "whole strings")
 ok(tr("12 个会话") == "12 sessions", "fragments + dropped measure word")

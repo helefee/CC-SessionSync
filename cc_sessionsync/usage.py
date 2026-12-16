@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""用量统计：自己扫 Claude Code / Claude Desktop / Codex 的会话日志，算 token、缓存和按 API 价折算的费用。
+"""用量统计：自己扫 Claude Code / Claude Desktop 的会话日志，算 token、缓存和按 API 价折算的费用。
 
 数据来源（都只读）：
 - Claude：<CLAUDE_CONFIG_DIR>/projects/**/*.jsonl 里 assistant 行的 message.usage，外加桌面端 Cowork 自己的
@@ -8,18 +8,14 @@
   还会把旧行复制进新文件。按 message.id + requestId 认作同一次调用（没有 requestId 的按 message.id），留最完整的那份
   （usage 加起来最大；一样大时留有 stop_reason 的），日期用最早那次。
   在桌面端 API 模式会话列表里登记过的会话，供应商算「API 模式 · <类型>」、不算订阅。
-- Codex：<CODEX_HOME>/sessions/**/rollout-*.jsonl 和 archived_sessions/**。新版每次响应写一条 token_usage_record
-  （带 response_id，按它去重）；老版只有 event_msg/token_count（累计 total_token_usage + 本次 last_token_usage）：
-  每条的用量 = 这次累计 − 上次累计（累计不变 = 0，同一份快照又写了一次）；累计变小（上下文压缩、运行时重启）或者
-  这个文件第一条（续接的会话累计里含着以前的）就退回用 last_token_usage，并以这次累计为新的基线（高水位）。
-  键用「时间戳 + 累计值」：续接 / 分叉的会话把旧的 token_count 重放进新文件，键一样，不会算两遍；归档前后也一样。
-- 读到哪儿记在「文件身份」上（Windows 上是卷号 + 文件号，挪进归档目录也认得出），只读新加的部分。
-token 口径统一成：新输入（不含缓存读 / 写）、缓存读、缓存写（5 分钟 / 1 小时）、输出（含思考 / reasoning，不另加）。
+- 读到哪儿记在「文件身份」上（Windows 上是卷号 + 文件号，改名 / 挪地方也认得出），只读新加的部分。
+token 口径统一成：新输入（不含缓存读 / 写）、缓存读、缓存写（5 分钟 / 1 小时）、输出（含思考，不另加）。
 费用按每一条请求算（存进库里，界面上能看到拆分）：token × 价格（manual > models.dev > 内置表）× 供应商倍率，
 再按这条请求的完整提示长度套长上下文档（OpenAI >272K：输入 / 缓存 ×2、输出 ×1.5；Claude Haiku 5.5 >100K 全部 ×5；
 老的 Sonnet 4 / 4.5 >200K：输入 ×2、输出 ×1.5），日志里有 fast / priority / flex / US 推理地区就按对应倍率（价格表里没有
 这个倍率的照标准价算并标「估」）。查不到价格就是 None（界面显示 —），不算 0；总数里有没价格的部分就标「部分」。
 按天的统计用本机时区的日历日。
+老版本统计过的其他应用（Codex 等）的记录还留在库里，不删；查询时一律只看 Claude（_ONLY）。
 去重规则参考 magpie（MIT），内置价格表的种子数据来自 cc-switch（MIT），见 THIRD_PARTY_NOTICES.md；核对过官方价格页的条目带核对日期。
 """
 from __future__ import annotations
@@ -40,6 +36,8 @@ DB_PATH = paths.HOME / "usage.sqlite"
 TOK = ("inp", "cr", "cw5", "cw1h", "out")
 CPARTS = ("c_in", "c_cr", "c_cw5", "c_cw1h", "c_out")
 SCHEMA = 2
+APPS = {"claude": ("claude-code", "claude-desktop")}          # 界面上选「Claude」= 这两个
+_ONLY = "app IN ('claude-code','claude-desktop')"         # 老库里可能还有别的应用的记录：不删，也不算进来
 _lock = threading.RLock()
 STATE = {"scanning": False, "last": 0.0, "last_ms": 0, "files": 0, "added": 0, "error": "", "first_done": False, "migrated": None}
 _NEWCOLS = (("stop", "INT"), ("prompt", "INT"), ("tier", "TEXT"), ("geo", "TEXT"), ("proj", "TEXT"), ("ver", "INT"),
@@ -110,27 +108,6 @@ def _claude_ctx() -> dict:
     return dict(out, provider="Claude 订阅" if oauth else "Anthropic", sub=1 if oauth else 0)
 
 
-def _codex_ctx() -> dict:
-    names = {}
-    try:
-        from . import _toml as tomllib
-        cfg = tomllib.loads((paths.CODEX_HOME / "config.toml").read_text(encoding="utf-8"))
-        for k, v in (cfg.get("model_providers") or {}).items():
-            if isinstance(v, dict):
-                names[k] = v.get("name") or k
-    except Exception:
-        pass
-    mode = _read_json(paths.CODEX_HOME / "auth.json").get("auth_mode")
-    return {"names": names, "chatgpt": mode == "chatgpt"}
-
-
-def _codex_provider(pid: str | None, ctx: dict) -> tuple[str, int]:
-    pid = pid or "openai"
-    if pid == "openai":
-        return ("ChatGPT 订阅", 1) if ctx["chatgpt"] else ("OpenAI API", 0)
-    return (ctx["names"].get(pid) or pid, 0)
-
-
 # ---------------- 文件身份 + 增量读 ----------------
 
 def _fid(p: Path, st: os.stat_result) -> str:
@@ -159,16 +136,11 @@ def claude_roots() -> list[tuple[Path, str]]:
     return out
 
 
-def _files() -> list[tuple[str, Path, str]]:
+def _files() -> list[tuple[Path, str]]:
     out = []
     for root, prof in claude_roots():
         if root.is_dir():
-            out += [("claude", p, prof) for p in root.rglob("*.jsonl") if p.name != "audit.jsonl"]
-    for sub in ("sessions", "archived_sessions"):
-        d = paths.CODEX_HOME / sub
-        if d.is_dir():
-            # 按文件名（rollout-<开始时间>-…）排：原来的会话先读，续接 / 分叉出来的新文件重放的旧记录就记在原会话名下（和目录遍历顺序无关）
-            out += [("codex", p, "") for p in sorted(d.rglob("rollout-*.jsonl"), key=lambda p: (p.name, str(p)))]
+            out += [(p, prof) for p in root.rglob("*.jsonl") if p.name != "audit.jsonl"]
     return out
 
 
@@ -229,7 +201,7 @@ def _claude_lines(lines, st: dict, fid: str, ctx: dict, agent: int, hours: set, 
         m = d.get("message") or {}
         u = m.get("usage") or {}
         mid, model = m.get("id"), m.get("model") or ""
-        if not mid or not u or model in ("<synthetic>", "codex-import") or mid.startswith("msg_ccss"):   # msg_ccss：走模型路由的，代理那边记过了     # codex-import：本程序从 Codex 导进来的对话（0 token）
+        if not mid or not u or model in ("<synthetic>", "codex-import") or mid.startswith("msg_ccss"):   # msg_ccss：走模型路由的，代理那边记过了     # codex-import：老版本从 Codex 导进来的对话（0 token）
             continue
         rid = d.get("requestId") or rids.get(mid) or ""
         if rid:
@@ -267,188 +239,14 @@ def _claude_lines(lines, st: dict, fid: str, ctx: dict, agent: int, hours: set, 
         hours.add(int(ts // 3600))
 
 
-def _cx_tokens(u: dict) -> tuple:
-    """Codex：新输入 = input − 缓存读 − 缓存写；reasoning 本来就在 output 里，不另加。"""
-    inp, ca, cw = _n(u.get("input_tokens")), _n(u.get("cached_input_tokens")), _n(u.get("cache_write_input_tokens"))
-    ca = min(ca, inp)
-    cw = min(cw, inp - ca)
-    return (inp - ca - cw, ca, cw, 0, _n(u.get("output_tokens")))
-
-
-_CX_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
-
-
-def _cx_tier(v) -> str:
-    v = str(v or "").lower()
-    return {"priority": "fast", "fast": "fast", "flex": "flex", "batch": "batch"}.get(v, "")
-
-
-def _codex_lines(lines, st: dict, fid: str, ctx: dict, hours: set, rows: list, pt=None, mults=None):
-    for ln in lines:
-        if not any(k in ln for k in ('"session_meta"', '"turn_context"', '"token_usage_record"', '"token_count"')):
-            continue
-        try:
-            d = json.loads(ln)
-        except ValueError:
-            continue
-        typ, p = d.get("type"), d.get("payload") or {}
-        if typ == "session_meta":
-            st.setdefault("thread", p.get("id") or p.get("session_id"))
-            st["prov"] = p.get("model_provider") or st.get("prov")
-            st["cwd"] = p.get("cwd") or st.get("cwd")
-            src = p.get("source")
-            st["agent"] = 1 if (isinstance(src, dict) or (p.get("thread_source") not in (None, "user"))) else 0
-            continue
-        if typ == "turn_context":
-            st["model"] = p.get("model") or st.get("model")
-            st["cwd"] = p.get("cwd") or st.get("cwd")
-            if "service_tier" in p:
-                st["tier"] = _cx_tier(p.get("service_tier"))
-            continue
-        ts = _ts(d.get("timestamp"))
-        if st.get("prov") == "cc-route":
-            continue                                      # 走 CC Session Sync 模型路由的会话：用量由代理按真实上游模型记
-        prov, sub = _codex_provider(st.get("prov"), ctx)
-        thread = st.get("thread") or fid
-        tier = _cx_tier(p.get("service_tier")) if p.get("service_tier") else st.get("tier", "")
-        if typ == "token_usage_record":
-            u = p.get("usage") or p.get("turn_token_usage") or {}
-            t = _cx_tokens(u)
-            st["rec_tot"] = _n((p.get("thread_token_usage") or {}).get("total_tokens"))
-            rid = p.get("response_id")
-            if not sum(t):
-                continue
-            key = f"cx:{rid}" if rid else f"cx:{p.get('thread_id') or thread}:r{st['rec_tot']}"
-            rows.append(mkrow(key, "codex", "log", ts, p.get("thread_id") or thread, prov, sub, st.get("model") or "", t,
-                              _n(u.get("reasoning_output_tokens")), st.get("agent", 0), fid, stop=1, prompt=_n(u.get("input_tokens")),
-                              tier=tier, proj=st.get("cwd") or "", pt=pt, mults=mults))
-            hours.add(int(ts // 3600))
-            continue
-        if typ == "event_msg" and p.get("type") == "token_count":
-            info = p.get("info") or {}
-            tot, last = info.get("total_token_usage") or {}, info.get("last_token_usage")
-            T = _n(tot.get("total_tokens"))
-            if not T:
-                continue
-            prev = st.get("tot")
-            if prev is not None and T == prev:
-                continue                                  # 累计没变：同一份快照又写了一次，算 0
-            cur = {k: _n(tot.get(k)) for k in _CX_FIELDS}
-            if prev is None or T < prev or not st.get("prev_u"):
-                # 这个文件第一条（续接的会话：累计里含着以前的）或者累计变小（压缩 / 重启）：用本次 last，累计当新基线
-                delta = {k: _n((last or {}).get(k)) for k in _CX_FIELDS} if last else (cur if prev is None else {})
-            else:
-                pu = st["prev_u"]
-                delta = {k: max(0, cur[k] - _n(pu.get(k))) for k in _CX_FIELDS}
-            st["tot"], st["prev_u"] = T, cur
-            if T == st.get("rec_tot"):
-                continue                                  # 这次 token_usage_record 已经算过
-            t = _cx_tokens(delta)
-            if not sum(t):
-                continue
-            prompt = _n((last or {}).get("input_tokens")) or _n(delta.get("input_tokens"))
-            rows.append(mkrow(f"cx:tc:{d.get('timestamp') or ''}:{T}", "codex", "log", ts, thread, prov, sub, st.get("model") or "", t,
-                              _n(delta.get("reasoning_output_tokens")), st.get("agent", 0), fid, stop=1, prompt=prompt,
-                              tier=tier, proj=st.get("cwd") or "", pt=pt, mults=mults))
-            hours.add(int(ts // 3600))
-
-
-DSH_PROV = {"deepseek-account": "DeepSeek（账号登录）", "deepseek": "DeepSeek API"}
-
-
-def _dsh_rows(L: dict, fid: str, hours: set, rows: list, pt=None, mults=None) -> None:
-    """DeepSeek Harness 的一个会话 → 每次模型调用一行。dsh 的 inputTokens 不含缓存命中（缓存读 / 写另记），和 Claude 的口径一样。"""
-    from . import dsh
-    for ev in dsh.usage_of(L):
-        t = (ev["input"], ev["cache_read"], ev["cache_write"], 0, ev["output"])
-        if not sum(t):
-            continue
-        prov = ev["provider"] or "dsh"
-        prov = DSH_PROV.get(prov, "dsh · " + prov)
-        rows.append(mkrow(f"ds:{ev['sid']}:{ev['msg']}", "dsh", "log", ev["ts"], ev["sid"], prov, 0, ev["model"] or "", t,
-                          ev["reasoning"], 0, fid, stop=1, proj=ev.get("cwd") or "", pt=pt, mults=mults))
-        hours.add(int(ev["ts"] // 3600))
-
-
-
-def _scan_antigravity(c, known: dict, full: bool, pt, mults, hours: set) -> int:
-    """Antigravity：只读 transcript 里 PLANNER_RESPONSE 的真实 token（与 CC Switch session_usage_agy 一致）。
-    无 transcript 的旧 .pb / 仅索引会话跳过，不估文件大小。"""
-    from . import antigravity as AG
-    n = 0
-    for info in AG.usage_sessions():
-        path = Path(info["transcript"])
-        try:
-            stt = path.stat()
-        except OSError:
-            continue
-        fid = _fid(path, stt)
-        row = known.get(fid)
-        if row and not full and row[3] == stt.st_size and row[4] == stt.st_mtime and row[1] == str(path):
-            continue
-        rows = []
-        for u in AG.iter_usage(info):
-            model = u.get("model") or "unknown"
-            t = (u["inp"], u["cr"], u["cw"], 0, u["out"])  # cw5=cache_write；output 已含 thinking
-            if not sum(t):
-                continue
-            ts = float(u["ts"] or stt.st_mtime)
-            hours.add(int(ts // 3600))
-            rows.append(mkrow(u["id"], "antigravity", "log", ts, info["id"], "google", 0, model, t,
-                              u.get("think") or 0, 0, fid, stop=1, prompt=u["inp"] + u["cr"] + u["cw"],
-                              proj=info.get("product") or "", pt=pt, mults=mults))
-        if rows:
-            c.executemany(UPSERT, rows)
-        c.execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?,?,?,?)",
-                  (fid, str(path), "antigravity", stt.st_size, stt.st_mtime, stt.st_size, "{}"))
-        n += 1
-    return n
-
-def _scan_dsh(c, known: dict, full: bool, pt, mults, hours: set) -> int:
-    """dsh 的会话文件是 zstd 压缩的，不能从中间接着读：变了就整个解一遍（键会去重）。只读，从不写 dsh 的文件。"""
-    from . import dsh
-    n = 0
-    for sf in dsh.session_files():
-        p = sf["file"]
-        if sf["version"] != dsh.FORMAT:
-            continue
-        try:
-            stt = p.stat()
-        except OSError:
-            continue
-        fid = _fid(p, stt)
-        row = known.get(fid)
-        if row and not full and row[3] == stt.st_size and row[4] == stt.st_mtime and row[1] == str(p):
-            continue
-        try:
-            L = dsh.load(p)
-        except Exception:
-            continue                                   # 正在写 / 坏了：下次再看
-        rows: list = []
-        _dsh_rows(L, fid, hours, rows, pt, mults)
-        if rows:
-            c.executemany(UPSERT, rows)
-        c.execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?,?,?,?)", (fid, str(p), "dsh", stt.st_size, stt.st_mtime, stt.st_size, "{}"))
-        n += 1
-    return n
-
-
 def _migrate(c: sqlite3.Connection) -> dict | None:
     """库是老版本（0.2.3 及以前）：把还在的文件从头重读一遍（新口径 + 每条的费用拆分）；已经删掉的文件留下的老记录不丢，
-    按存着的 token 重算费用。Codex 的键改了，还在的文件对应的老记录先删掉（重读时按新键写回）。"""
+    按存着的 token 重算费用。"""
     v = int(_meta(c, "schema", "1") or 1)
     if v >= SCHEMA:
         return None
     before = c.execute("SELECT count(*), coalesce(sum(tot),0) FROM calls").fetchone()
-    gone = 0
-    live = {}
-    for fid, path in c.execute("SELECT fid, path FROM files").fetchall():
-        live[fid] = Path(path).exists()
-    for fid, ok in live.items():
-        if ok:
-            c.execute("DELETE FROM calls WHERE fid=? AND src='log' AND app='codex'", (fid,))
-        else:
-            gone += 1
+    gone = sum(1 for (p,) in c.execute("SELECT path FROM files").fetchall() if not Path(p).exists())
     c.execute("DELETE FROM files")
     c.commit()
     return {"from": v, "before_n": before[0], "before_tok": before[1], "gone_files": gone}
@@ -475,12 +273,12 @@ def scan(full: bool = False) -> dict:
             if mig:
                 full = True
             known = {r[0]: r for r in c.execute("SELECT fid, path, kind, size, mtime, off, state FROM files")}
-            cctx, xctx = _claude_ctx(), _codex_ctx()
+            cctx = _claude_ctx()
             pt, mults = price_table(c), _mults(c)
             nfiles = added = 0
             hours: set = set()
             before = c.execute("SELECT count(*) FROM calls").fetchone()[0]
-            for kind, p, prof in _files():
+            for p, prof in _files():
                 try:
                     stt = p.stat()
                 except OSError:
@@ -510,28 +308,14 @@ def scan(full: bool = False) -> dict:
                         end += cut
                         del buf
                         rows: list = []
-                        if kind == "claude":
-                            _claude_lines(lines, state, fid, cctx, 1 if "subagents" in p.parts else 0, hours, rows, prof, pt, mults)
-                        else:
-                            _codex_lines(lines, state, fid, xctx, hours, rows, pt, mults)
+                        _claude_lines(lines, state, fid, cctx, 1 if "subagents" in p.parts else 0, hours, rows, prof, pt, mults)
                         del lines
                         if rows:
                             c.executemany(UPSERT, rows)
-                            if kind == "claude":
-                                c.executemany("DELETE FROM calls WHERE id=?", [("cl:" + r[0].split(":")[1] + ":ccs",) for r in rows])
+                            c.executemany("DELETE FROM calls WHERE id=?", [("cl:" + r[0].split(":")[1] + ":ccs",) for r in rows])
                 c.execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?,?,?,?)",
-                          (fid, str(p), kind, stt.st_size, stt.st_mtime, off + end, json.dumps(state, separators=(",", ":"))))
+                          (fid, str(p), "claude", stt.st_size, stt.st_mtime, off + end, json.dumps(state, separators=(",", ":"))))
                 nfiles += 1
-            try:
-                nfiles += _scan_dsh(c, known, full, pt, mults, hours)
-                STATE.pop("dsh_error", None)
-            except Exception as e:                     # dsh 读不了不影响 Claude / Codex 的统计
-                STATE["dsh_error"] = f"{type(e).__name__}: {e}"
-            try:
-                nfiles += _scan_antigravity(c, known, full, pt, mults, hours)
-                STATE.pop("antigravity_error", None)
-            except Exception as e:
-                STATE["antigravity_error"] = f"{type(e).__name__}: {e}"
             _dedupe_ridless(c)
             c.commit()
             if mig or c.execute("SELECT 1 FROM calls WHERE coalesce(ver,0) < ? LIMIT 1", (SCHEMA,)).fetchone():
@@ -865,9 +649,9 @@ def refresh_models_dev(timeout: float = 20) -> dict:
 # ---------------- 查询 ----------------
 
 def _where(f: dict, tcol: str = "ts") -> tuple[str, list]:
-    w, a = [], []
+    w, a = [_ONLY], []
     if f.get("app"):
-        apps = {"claude": ("claude-code", "claude-desktop")}.get(f["app"], (f["app"],))
+        apps = APPS.get(f["app"], (f["app"],))
         w.append(f"app IN ({','.join('?' * len(apps))})")
         a += list(apps)
     for k in ("provider", "model", "proj"):
@@ -880,7 +664,7 @@ def _where(f: dict, tcol: str = "ts") -> tuple[str, list]:
     if f.get("to"):
         w.append(f"{tcol}<?")
         a.append(float(f["to"]))
-    return (" WHERE " + " AND ".join(w)) if w else "", a
+    return " WHERE " + " AND ".join(w), a
 
 
 def _mults(c) -> dict:
@@ -979,7 +763,7 @@ def summary(f: dict) -> dict:
                 e[x] += v
             for x, v in zip(CPARTS, cps):
                 e[x] += v
-            for sub_d, k2 in ((e["apps"], app if app in ("codex", "dsh") else "claude"), (e["models"], model)):
+            for sub_d, k2 in ((e["apps"], "claude"), (e["models"], model)):
                 s = sub_d.get(k2)
                 if s is None:
                     s = sub_d[k2] = [0, 0, 0.0]
@@ -1025,7 +809,7 @@ _HEAT_MEMO: dict = {}
 
 def heatmap(f: dict, weeks: int = 53, now: float | None = None) -> dict:
     """「按天分布」矩阵图（日历热力图）：最近 weeks 周（按本机日历日，星期一开始），每天的请求数 / tokens / 费用 + 当天用得最多的模型。
-    不看界面上选的时间段（总是最近一年）；app / provider / model 照样筛；happ：再只看一个应用；dim=model|project + key：只算这一个模型 / 项目。
+    不看界面上选的时间段（总是最近一年）；app / provider / model 照样筛；dim=model|project + key：只算这一个模型 / 项目。
     0.4.6：只读 dayagg 日汇总表（增量维护），结果按（筛选 + 汇总版本）缓存；数据没变就直接给上次的结果。
     days 是紧凑数组，每天一行，列见 cols（HEAT_COLS）；top = [[模型, 请求数, tokens, 费用], …] 前 3。"""
     now = time.time() if now is None else now
@@ -1039,13 +823,13 @@ def heatmap(f: dict, weeks: int = 53, now: float | None = None) -> dict:
     try:
         _ensure_dayagg(c)
         ver = (c.execute("SELECT v FROM meta WHERE k='aggver'").fetchone() or ("",))[0]
-        mk = (str(DB_PATH), ver, sd, time.strftime("%Y-%m-%d", lt), weeks, *(str(f.get(k) or "") for k in ("app", "provider", "model", "dim", "key", "happ")))
+        mk = (str(DB_PATH), ver, sd, time.strftime("%Y-%m-%d", lt), weeks, *(str(f.get(k) or "") for k in ("app", "provider", "model", "dim", "key")))
         hit = _HEAT_MEMO.get(mk)
         if hit is not None:
             return dict(hit, cached=True)
-        base, a0 = [], []
+        base, a0 = [_ONLY], []
         if f.get("app"):
-            apps = {"claude": ("claude-code", "claude-desktop")}.get(f["app"], (f["app"],))
+            apps = APPS.get(f["app"], (f["app"],))
             base.append(f"app IN ({','.join('?' * len(apps))})")
             a0 += list(apps)
         for k in ("provider", "model"):
@@ -1059,10 +843,6 @@ def heatmap(f: dict, weeks: int = 53, now: float | None = None) -> dict:
         if key is not None and key != "":
             w.append(("proj" if dim == "project" else "model") + "=?")
             a.append(key)
-        if f.get("happ"):                                   # 卡片里「Claude / Codex」再选一个应用
-            apps = {"claude": ("claude-code", "claude-desktop")}.get(f["happ"], (f["happ"],))
-            w.append(f"app IN ({','.join('?' * len(apps))})")
-            a += list(apps)
         rows = c.execute("SELECT d, model, sum(n), sum(tok), sum(c_inp+c_out+c_cr+c_cw), sum(unpriced), sum(inp), sum(out), sum(cr), sum(cw), "
                          "sum(c_inp), sum(c_out), sum(c_cr), sum(c_cw) FROM dayagg WHERE " + " AND ".join(w) + " GROUP BY 1,2", a).fetchall()
         keys = {"model": {}, "project": {}}
@@ -1168,7 +948,7 @@ def flow(f: dict, step: str | None = None, now: float | None = None) -> dict:
     models = top[:FLOW_TOPM] + (["\x00other"] if len(top) > FLOW_TOPM else [])
     mi = {m: i for i, m in enumerate(models)}
     oth = len(models) - 1
-    apps = sorted({r[1] for r in rows}, key=lambda x: ({"claude-code": 0, "claude-desktop": 1, "codex": 2, "dsh": 3}.get(x, 9), str(x)))
+    apps = sorted({r[1] for r in rows}, key=lambda x: (x != "claude-code", str(x)))
     ai = {x: i for i, x in enumerate(apps)}
     keyof: dict = {}
     cells: dict = {}                         # 桶起点 → {(应用, 模型): [8 个数]}
@@ -1238,8 +1018,8 @@ def options() -> dict:
     """筛选下拉框的选项。0.4.6：从 daily 日汇总表取（几千行），不再每次把全部原始记录扫三遍。"""
     c = _conn()
     src = "daily" if c.execute("SELECT 1 FROM daily LIMIT 1").fetchone() else "calls"
-    r = {k: [x[0] for x in c.execute(f"SELECT DISTINCT {k} FROM {src} WHERE coalesce({k},'')<>'' ORDER BY 1")] for k in ("app", "provider", "model")}
-    span = c.execute("SELECT min(ts), max(ts) FROM calls").fetchone()
+    r = {k: [x[0] for x in c.execute(f"SELECT DISTINCT {k} FROM {src} WHERE {_ONLY} AND coalesce({k},'')<>'' ORDER BY 1")] for k in ("app", "provider", "model")}
+    span = c.execute(f"SELECT min(ts), max(ts) FROM calls WHERE {_ONLY}").fetchone()
     c.close()
     r["span"] = list(span)
     return r
@@ -1265,9 +1045,9 @@ def logs(f: dict, offset: int = 0, limit: int = 100) -> dict:
 def prices_view() -> dict:
     c = _conn()
     pt = price_table(c)
-    used = [r[0] for r in c.execute("SELECT model FROM calls GROUP BY model ORDER BY count(*) DESC")]
+    used = [r[0] for r in c.execute(f"SELECT model FROM calls WHERE {_ONLY} GROUP BY model ORDER BY count(*) DESC")]
     mults = _mults(c)
-    provs = [r[0] for r in c.execute("SELECT DISTINCT provider FROM calls")]
+    provs = [r[0] for r in c.execute(f"SELECT DISTINCT provider FROM calls WHERE {_ONLY}")]
     at = c.execute("SELECT v FROM meta WHERE k='modelsdev_at'").fetchone()
     c.close()
     rows = []
@@ -1336,8 +1116,8 @@ def ccswitch_db() -> Path:
 
 
 def import_ccswitch(retries: int = 6) -> dict:
-    """一次性导入 CC Switch 的历史（只读打开；被它锁着就等一会儿再试）。
-    CC Switch 的 Claude 行按 message.id 记（session:msg_…），和我们扫到的同一条就跳过；Codex 按线程跳过我们已经扫到的线程；
+    """一次性导入 CC Switch 里 Claude 的历史（只读打开；被它锁着就等一会儿再试）。
+    CC Switch 的 Claude 行按 message.id 记（session:msg_…），和我们扫到的同一条就跳过；别的应用的行不导入；
     它的代理（proxy）行和会话日志是同一批调用的两份记录，不导入。它记的费用不用，按我们的价格表重算。
     这样能补回 Claude 已经清理掉的旧会话文件里的用量。"""
     src = ccswitch_db()
@@ -1345,64 +1125,42 @@ def import_ccswitch(retries: int = 6) -> dict:
         raise FileNotFoundError("没找到 CC Switch 的数据库")
     c = _conn()
     mids = {r[0].split(":")[1] for r in c.execute("SELECT id FROM calls WHERE src='log' AND id LIKE 'cl:%'")}
-    threads = {r[0] for r in c.execute("SELECT DISTINCT sid FROM calls WHERE src='log' AND app='codex'")}
     last_err = None
     for i in range(retries):
         try:
             s = sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True, timeout=5)
             cols = [r[1] for r in s.execute("PRAGMA table_info(proxy_request_logs)")]
-            sem = "input_token_semantics" if "input_token_semantics" in cols else "0"
             ds = "data_source" if "data_source" in cols else "'proxy'"
             prov_names = {}
             try:
-                prov_names = {(r[0], r[1]): r[2] for r in s.execute("SELECT id, app_type, name FROM providers")}
+                prov_names = dict(s.execute("SELECT id, name FROM providers WHERE app_type='claude'"))
             except sqlite3.Error:
                 pass
-            q = (f"SELECT request_id, app_type, provider_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, "
-                 f"{sem}, created_at, session_id, {ds} FROM proxy_request_logs WHERE status_code BETWEEN 200 AND 299")
+            q = (f"SELECT request_id, provider_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, "
+                 f"created_at, session_id, {ds} FROM proxy_request_logs WHERE app_type='claude' AND status_code BETWEEN 200 AND 299")
             rows, hours, skipped = [], set(), 0
             cctx = _claude_ctx()
             pt, mults = price_table(c), _mults(c)
-            for rid, app, pid, model, inp, out, cr, cc, semv, ts, sid, dsrc in s.execute(q):
+            for rid, pid, model, inp, out, cr, cc, ts, sid, dsrc in s.execute(q):
                 rid = str(rid or "")
                 if dsrc == "proxy":
                     skipped += 1
                     continue
-                if app == "claude":
-                    mid = rid.split(":", 1)[1] if rid.startswith("session:") else rid
-                    if mid in mids:
-                        skipped += 1
-                        continue
-                    key = f"cl:{mid}:ccs"
-                elif app == "codex":
-                    parts = rid.split(":")
-                    th = parts[2] if len(parts) >= 4 else (sid or "")
-                    if th in threads:
-                        skipped += 1
-                        continue
-                    key, sid = f"ccs:{rid}", th or sid
-                else:
-                    key = f"ccs:{rid}"
+                mid = rid.split(":", 1)[1] if rid.startswith("session:") else rid
+                if mid in mids:
+                    skipped += 1
+                    continue
                 ts = float(ts or 0)
                 if ts > 1e12:
                     ts /= 1000
-                inp, cr, cc, out = _n(inp), _n(cr), _n(cc), _n(out)
-                if app in ("codex", "gemini", "grokbuild"):          # 口径同 cc-switch sql_helpers::fresh_input_sql
-                    if semv == 1 and inp >= cr + cc:
-                        inp -= cr + cc
-                    elif semv == 0 and inp >= cr:
-                        inp -= cr
-                t = (inp, cr, cc, 0, out)
+                t = (_n(inp), _n(cr), _n(cc), 0, _n(out))
                 if not sum(t):
                     continue
-                if app == "claude":
-                    pname, sub = cctx["provider"], cctx["sub"]
-                    if pid not in ("default", "claude-official", "", None):
-                        pname, sub = prov_names.get((pid, app)) or pid, 0
-                else:
-                    pname, sub = prov_names.get((pid, app)) or pid or "", 0
-                rows.append(mkrow(key, "claude-code" if app == "claude" else app, "ccswitch", ts, sid or "",
-                                  pname, sub, model or "", t, 0, 0, "ccswitch", stop=1, pt=pt, mults=mults))
+                pname, sub = cctx["provider"], cctx["sub"]
+                if pid not in ("default", "claude-official", "", None):
+                    pname, sub = prov_names.get(pid) or pid, 0
+                rows.append(mkrow(f"cl:{mid}:ccs", "claude-code", "ccswitch", ts, sid or "", pname, sub, model or "", t, 0, 0, "ccswitch",
+                                  stop=1, pt=pt, mults=mults))
                 hours.add(int(ts // 3600))
             s.close()
             c.executemany(UPSERT, rows)
@@ -1428,14 +1186,14 @@ def status() -> dict:
     mk = (str(DB_PATH), (c.execute("SELECT v FROM meta WHERE k='aggver'").fetchone() or ("",))[0], c.execute("SELECT max(rowid) FROM calls").fetchone()[0])
     n = _STATUS_MEMO.get(mk)
     if n is None:
-        n = c.execute("SELECT src, app, count(*), min(ts), max(ts) FROM calls GROUP BY 1,2").fetchall()
+        n = c.execute(f"SELECT src, app, count(*), min(ts), max(ts) FROM calls WHERE {_ONLY} GROUP BY 1,2").fetchall()
         _STATUS_MEMO.clear()
         _STATUS_MEMO[mk] = n
     nf = c.execute("SELECT kind, count(*) FROM files GROUP BY 1").fetchall()
     imp = c.execute("SELECT v FROM meta WHERE k='ccswitch_import'").fetchone()
     c.close()
     return {**STATE, "db": str(DB_PATH), "sources": [{"src": s, "app": a, "n": k, "from": f, "to": t} for s, a, k, f, t in n],
-            "files_known": dict(nf), "claude_dir": str(paths.CLAUDE_HOME / "projects"), "codex_dir": str(paths.CODEX_HOME),
+            "files_known": dict(nf), "claude_dir": str(paths.CLAUDE_HOME / "projects"),
             "proxies": proxies(), "ccswitch": {"exists": ccswitch_db().exists(), "imported": json.loads(imp[0]) if imp else None}}
 
 

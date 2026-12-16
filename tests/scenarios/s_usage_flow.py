@@ -22,10 +22,12 @@ def add(i, app, d, h, prov, model, t, rs=0, proj="D:/w/shop"):
 add(1, "claude-code", 20, 9, "anthropic", "claude-opus-4-5", (100, 5000, 300, 0, 80), 20)
 add(2, "claude-code", 20, 15, "anthropic", "claude-sonnet-4-5", (10, 2000, 0, 50, 40))
 add(3, "claude-desktop", 21, 10, "anthropic", "claude-opus-4-5", (5, 900, 100, 0, 30), proj="D:/w/web")
-add(4, "codex", 21, 11, "openai", "gpt-5.5", (400, 3000, 0, 0, 120), 60)
-add(5, "codex", 23, 8, "openai", "gpt-5.1-codex", (50, 0, 0, 0, 10), 99)          # 思考 > 输出 → 按输出封顶
-add(6, "dsh", 24, 18, "deepseek", "deepseek-chat", (70, 100, 0, 0, 7), proj="D:/w/web")
+add(4, "claude-code", 21, 11, "openai", "gpt-5.5", (400, 3000, 0, 0, 120), 60)
+add(5, "claude-code", 23, 8, "openai", "gpt-5.1-codex", (50, 0, 0, 0, 10), 99)          # 思考 > 输出 → 按输出封顶
+add(6, "claude-code", 24, 18, "deepseek", "deepseek-chat", (70, 100, 0, 0, 7), proj="D:/w/web")
 add(7, "claude-code", 24, 19, "anthropic", "my-private-model-x", (3, 0, 0, 0, 2))  # 没价格
+add(8, "codex", 24, 20, "openai", "gpt-5.5", (99999, 0, 0, 0, 9))                   # 老版本记下的其他应用：不算
+add(9, "dsh", 24, 20, "deepseek", "deepseek-chat", (99999, 0, 0, 0, 9))
 for i, m in enumerate(["m-a", "m-b", "m-c", "m-d"]):                                # 模型超过 7 个 → 其他模型
     add(20 + i, "claude-code", 22, 9 + i, "anthropic", m, (1, 0, 0, 0, 1))
 c = usage._conn(); c.executemany(usage.UPSERT, R); c.commit(); c.close()
@@ -46,7 +48,7 @@ def cellsum(fl):
     return s
 def same(a, b): return all(abs(x - y) < 1e-6 for x, y in zip(a, b))
 
-FIL = [({}, "no filter"), ({"app": "claude"}, "app=claude (code + desktop)"), ({"app": "codex"}, "app=codex"),
+FIL = [({}, "no filter"), ({"app": "claude"}, "app=claude (code + desktop)"), ({"app": "claude-desktop"}, "app=claude-desktop"),
        ({"provider": "openai"}, "provider"), ({"model": "claude-opus-4-5"}, "model"), ({"proj": "D:/w/web"}, "project"),
        ({"from": at(21, 0), "to": at(24, 0)}, "from / to"), ({"app": "claude", "from": at(20, 12)}, "app + from")]
 for f, name in FIL:
@@ -58,7 +60,8 @@ for f, name in FIL:
        and abs(s["cost"] - t["cost"]) < 1e-6 and s["real"] == t["real"] and s["hit"] == t["hit"], f"same numbers as the Usage page summary() [{name}]")
 
 fl = usage.flow({}, now=at(25))
-ok(fl["apps"] == ["claude-code", "claude-desktop", "codex", "dsh"], f"apps ordered Claude Code / Desktop / Codex / dsh ({fl['apps']})")
+ok(fl["apps"] == ["claude-code", "claude-desktop"], f"only Claude Code / Claude Desktop, rows of other apps from older versions left out ({fl['apps']})")
+ok(fl["totals"]["inp"] < 99999 and usage.flow({"app": "codex"}, now=at(25))["totals"]["n"] == 0, "old rows of other apps never counted")
 ok(len(fl["models"]) == 8 and fl["models"][-1] == "\x00other" and fl["models"][0] == "claude-opus-4-5", "top 7 models + 「其他模型」, biggest first")
 oth = sum(cell[2] for b in fl["buckets"] for cell in b["cells"] if cell[1] == 7)
 ok(oth == 3, f"smaller models merged into 其他模型 ({oth} requests)")
@@ -74,7 +77,7 @@ ok(e["totals"]["n"] == 0 and e["buckets"] == [] and e["totals"]["hit"] is None, 
 lv = usage.flow_live({}, fl["v"], 0)
 ok(lv.get("same") and lv["v"] == fl["v"], "live: unchanged data → same")
 t0 = time.time(); lv = usage.flow_live({}, fl["v"], 0.8); ok(lv.get("same") and time.time() - t0 >= .7, "live: waits (long-poll) when nothing changes")
-c = usage._conn(); c.execute(usage.UPSERT, usage.mkrow("r99", "codex", "t", at(24, 20), "s9", "openai", 0, "gpt-5.5", (1, 2, 0, 0, 3), 0, 0, "f", pt=pt)); c.commit(); c.close()
+c = usage._conn(); c.execute(usage.UPSERT, usage.mkrow("r99", "claude-code", "t", at(24, 20), "s9", "openai", 0, "gpt-5.5", (1, 2, 0, 0, 3), 0, 0, "f", pt=pt)); c.commit(); c.close()
 lv = usage.flow_live({}, fl["v"], 0)
 ok(not lv.get("same") and lv["changed"] and lv["v"] != fl["v"] and lv["totals"]["n"] == fl["totals"]["n"] + 1, "live: new usage → changed + fresh aggregate")
 ok(usage.flow_live({}, "", 0).get("changed") is False, "live: first call (no v) is not a 'change'")
@@ -88,11 +91,11 @@ tok = re.search(r'TOKEN = "([^"]+)"', urllib.request.urlopen(base + "/").read().
 def get(path, token=tok):
     try: return json.loads(urllib.request.urlopen(urllib.request.Request(base + path, headers={"X-Token": token}), timeout=30).read())
     except urllib.error.HTTPError as e: return {"_status": e.code}
-a = get("/api/usage/flow?app=codex")
-ok(a.get("totals", {}).get("n") == sql({"app": "codex"})[0] and a["apps"] == ["codex"], "api: /api/usage/flow follows the app filter")
+a = get("/api/usage/flow?app=claude-desktop")
+ok(a.get("totals", {}).get("n") == sql({"app": "claude-desktop"})[0] == 1 and a["apps"] == ["claude-desktop"], "api: /api/usage/flow follows the app filter")
 p = get("/api/usage/flow?proj=D%3A%2Fw%2Fweb")
 ok(p.get("totals", {}).get("n") == sql({"proj": "D:/w/web"})[0], "api: project filter")
-l = get(f"/api/usage/flow/live?v={a['v']}&wait=0&app=codex")
+l = get(f"/api/usage/flow/live?v={a['v']}&wait=0&app=claude-desktop")
 ok(l.get("same") is True, "api: /flow/live same version → same")
 ok(get("/api/usage/flow", "bad").get("_status") == 403 and get("/api/usage/flow/live?wait=0", "bad").get("_status") == 403
    and get("/api/usage/flow", "").get("_status") == 403, "api: token required (403 without it)")

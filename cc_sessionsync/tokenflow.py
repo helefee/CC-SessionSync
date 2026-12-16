@@ -1,14 +1,10 @@
 # -*- coding: utf-8 -*-
 """0.5.1：会话详情的「Token 流转」（只读）。
 把一个会话里每一次模型调用的真实用量按时间排好，给界面回放：新输入 / 缓存读 / 缓存写 → 模型 → 输出（含思考）→ 工具调用 → 下一次的输入。
-用量的口径、去重、费用都直接用 usage 模块里那一套（_claude_lines / _codex_lines / _dsh_rows → mkrow），和「用量」页的数字一致：
+用量的口径、去重、费用都直接用 usage 模块里那一套（_claude_lines → mkrow），和「用量」页的数字一致：
 - Claude Code：assistant 行的 message.usage（input / cache_read / cache_creation 5m·1h / output），同一次调用的多行按 message.id + requestId
   合成一条、留最完整的那份；子代理（<会话>/subagents/agent-*.jsonl）的调用也算进来，标成子代理。
-- Codex：token_usage_record（新版）或 event_msg/token_count 的累计差值（老版）；新输入 = input − 缓存读 − 缓存写，reasoning 含在输出里。
-- DeepSeek Harness：assistant/message 的 usage。
-- Antigravity：conversations/*.db 的 gen_metadata（ModelUsageStats，真实 token）；配套 transcript 提供轮次 / 工具名。
-- Cursor / OpenCode / ZCode 的本地记录里没有逐次的 token 用量：返回空列表和原因，不编数字。
-只读：不写任何应用的文件；大会话只留最后 MAX_CALLS 次调用。"""
+只读：不写 Claude 的文件；大会话只留最后 MAX_CALLS 次调用。"""
 from __future__ import annotations
 
 import itertools
@@ -25,8 +21,6 @@ from . import usage as U
 
 MAX_CALLS = 4000
 BRIEF = 120
-NO_DATA = {"cursor": "Cursor 的本地记录里没有逐次的 token 用量", "opencode": "OpenCode 的本地记录里没有逐次的 token 用量",
-           "zcode": "ZCode 的本地记录里没有逐次的 token 用量"}
 
 
 def _brief(s: str) -> str:
@@ -248,165 +242,6 @@ class _ClaudeSess(_Sess):
                 self._line(ln, aid)
 
 
-class _CodexSess(_Sess):
-    KEYS = ('"session_meta"', '"turn_context"', '"token_usage_record"', '"token_count"')
-
-    def __init__(self, tid, pt, mults):
-        super().__init__("codex", tid, pt, mults)
-        f = S.codex_file(tid)
-        if not f:
-            raise FileNotFoundError("找不到会话记录文件")
-        self.file = f
-        self.ctx = U._codex_ctx()
-        self.main = _Tail(f)
-        self.st: dict = {}
-        self.hours: set = set()
-        self.pend: list = []
-
-    def tails(self):
-        return [self.main]
-
-    def step(self):
-        for ln in self.main.lines():
-            if '"response_item"' in ln:
-                try:
-                    d = json.loads(ln)
-                except ValueError:
-                    continue
-                p = d.get("payload") or {}
-                pt_ = p.get("type")
-                if pt_ == "message" and p.get("role") == "user":
-                    text = "\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict) and c.get("text"))
-                    if text.strip() and not any(text.lstrip().startswith(x) for x in S.SKIP_USER):
-                        self.turns.append({"i": len(self.turns), "ts": S._ts(d.get("timestamp")), "text": _brief(text)})
-                elif pt_ in ("function_call", "custom_tool_call", "local_shell_call", "web_search_call"):
-                    self.pend.append(p.get("name") or ("web_search" if pt_ == "web_search_call" else "shell"))
-                continue
-            if not any(k in ln for k in self.KEYS):
-                continue
-            rows: list = []
-            U._codex_lines([ln], self.st, "flow", self.ctx, self.hours, rows, pt=self.pt, mults=self.mults)
-            for row in rows:
-                self.C.add(row, self.pend, max(0, len(self.turns) - 1))
-                self.pend = []
-
-
-class _DshSess(_Sess):
-    """DeepSeek Harness 的记录可能是 zstd 压缩的，没法按字节往后接：文件变了（大小 / 时间）才整个重读，没变的调用不算改动。"""
-    def __init__(self, sid, pt, mults):
-        super().__init__("dsh", sid, pt, mults)
-        from . import dsh
-        f = dsh.find_file(sid)
-        if not f:
-            raise FileNotFoundError("找不到这个 DeepSeek Harness 会话")
-        self.file = f
-        self.sig = None
-        self._mt = 0.0
-
-    def mtime(self):
-        return self._mt
-
-    def step(self):
-        from . import dsh
-        try:
-            st = os.stat(self.file)
-        except OSError:
-            return
-        sig = (st.st_ino, st.st_size, st.st_mtime_ns)
-        if sig == self.sig:
-            return
-        L = dsh.load(self.file)
-        self.sig, self._mt = sig, st.st_mtime
-        rows: list = []
-        U._dsh_rows(L, "flow", set(), rows, self.pt, self.mults)
-        byid = {r[0]: r for r in rows}
-        C, turns = _Calls(), []
-        C.v = self.C.v
-        for e in L["events"]:
-            t = e.get("type")
-            m = dsh._msg(e)
-            if t == "user/message" and ((m.get("source") or {}).get("kind")) == "user":
-                s = dsh._txt(m.get("content"))
-                if s:
-                    turns.append({"i": len(turns), "ts": (e.get("time") or 0) / 1000, "text": _brief(s)})
-            elif t == "assistant/message":
-                sid_ = L["header"].get("id") or self.sid
-                mid = m.get("id") or "%s:%s" % (sid_, e.get("seq"))
-                row = byid.get("ds:%s:%s" % (sid_, mid))
-                if row:
-                    tools = [b.get("name") or "tool" for b in m.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool-call"]
-                    C.add(row, tools, max(0, len(turns) - 1))
-        for k, c in C.by.items():                      # 和上次一样的调用保留原来的版本号：只把新的 / 变了的回给界面
-            o = self.C.by.get(k)
-            if o and o["_r"]["tot"] == c["_r"]["tot"] and o["tools"] == c["tools"] and o["turn"] == c["turn"]:
-                c["_v"] = o["_v"]
-        if len(turns) < len(self.turns) or any(a["text"] != b["text"] for a, b in zip(turns, self.turns)):
-            raise _Reset()
-        self.C, self.turns = C, turns
-
-
-
-class _AgSess(_Sess):
-    """Antigravity：用量来自 transcript PLANNER_RESPONSE；文件变了整份重读（对齐 CC Switch）。"""
-    def __init__(self, sid, pt, mults):
-        super().__init__("antigravity", sid, pt, mults)
-        from . import antigravity as AG
-        info = next((x for x in AG.discover() if x["id"] == sid and x.get("transcript")), None)
-        if not info:
-            raise FileNotFoundError("找不到这个 Antigravity 会话的 transcript（无逐次用量）")
-        self.info = info
-        self.file = Path(info["transcript"])
-        self.sig = None
-        self._mt = 0.0
-
-    def mtime(self):
-        return self._mt
-
-    def step(self):
-        from . import antigravity as AG
-        from . import usage as U
-        try:
-            st = os.stat(self.file)
-        except OSError:
-            return
-        sig = (st.st_ino, st.st_size, st.st_mtime_ns)
-        if sig == self.sig:
-            return
-        self.sig, self._mt = sig, st.st_mtime
-        rows = []
-        for u in AG.iter_usage(self.info):
-            t = (u["inp"], u["cr"], u["cw"], 0, u["out"])
-            if not sum(t):
-                continue
-            rows.append(U.mkrow(u["id"], "antigravity", "flow", float(u["ts"] or st.st_mtime), self.sid, "google", 0,
-                                u.get("model") or "unknown", t, u.get("think") or 0, 0, "flow", stop=1,
-                                prompt=u["inp"] + u["cr"] + u["cw"], pt=self.pt, mults=self.mults))
-        items, _ = AG._items_from_transcript(self.file)
-        turns, tools_by_turn, cur_tools = [], [], []
-        for it in items:
-            if it.get("role") == "user" and it.get("kind") == "text" and it.get("text"):
-                if cur_tools and turns:
-                    tools_by_turn.append(cur_tools); cur_tools = []
-                turns.append({"i": len(turns), "ts": (it.get("ts") or 0) / 1000, "text": _brief(it["text"])})
-            elif it.get("kind") == "tool":
-                cur_tools.append(it.get("tool") or "tool")
-        if cur_tools:
-            tools_by_turn.append(cur_tools)
-        C = _Calls(); C.v = self.C.v
-        for i, row in enumerate(rows):
-            turn = min(i, max(0, len(turns) - 1))
-            tools = tools_by_turn[turn] if turn < len(tools_by_turn) else []
-            C.add(row, tools, turn)
-        for k, c in C.by.items():
-            o = self.C.by.get(k)
-            if o and o["_r"]["tot"] == c["_r"]["tot"] and o["tools"] == c["tools"] and o["turn"] == c["turn"]:
-                c["_v"] = o["_v"]
-        if len(turns) < len(self.turns) or any(a["text"] != b["text"] for a, b in zip(turns, self.turns)):
-            raise _Reset()
-        self.C, self.turns = C, turns
-
-
-_KIND = {"claude": _ClaudeSess, "codex": _CodexSess, "dsh": _DshSess, "antigravity": _AgSess}
 _GEN = itertools.count(1)
 _CACHE: "OrderedDict[tuple, _Sess]" = OrderedDict()
 _CLOCK = threading.Lock()
@@ -422,7 +257,7 @@ def _sess(agent: str, sid: str, fresh: bool = False) -> _Sess:
         s = None if fresh else _CACHE.get(k)
         if s is None:
             pt, mults = _pricing()
-            s = _KIND[agent](sid, pt, mults)
+            s = _ClaudeSess(sid, pt, mults)
             _CACHE[k] = s
             while len(_CACHE) > CACHE_N:
                 _CACHE.popitem(last=False)
@@ -483,17 +318,10 @@ def _resp(s: _Sess, since: int | None) -> dict:
     return r
 
 
-def _nodata(agent: str, sid: str) -> dict:
-    return {"ok": True, "agent": agent, "id": sid, "calls": [], "turns": [], "totals": _totals([]), "models": [], "cut": 0,
-            "reason": NO_DATA[agent], "gen": "", "v": 0, "age": None, "reset": True}
-
-
 def flow(agent: str, sid: str) -> dict:
-    """→ {ok, agent, id, calls:[…按时间], turns:[…], totals, models, cut, gen, v, age}；没有用量数据的应用 ok=True、calls=[]、reason 说明。
+    """→ {ok, agent, id, calls:[…按时间], turns:[…], totals, models, cut, gen, v, age}；没有用量的会话 calls=[]、reason 说明。
     读完的增量状态在内存里留着（最近 CACHE_N 个会话），之后的 live() 只读新增的部分。"""
-    if agent in NO_DATA:
-        return _nodata(agent, sid)
-    if agent not in _KIND:
+    if agent != "claude":
         return {"ok": False, "error": "不认识的应用"}
     try:
         _sess(agent, sid, fresh=True)                 # 打开时整个读一遍（价格表用最新的）；之后的「实时」接着它往后读
@@ -507,9 +335,7 @@ def flow(agent: str, sid: str) -> dict:
 def live(agent: str, sid: str, gen: str = "", v: int = 0, nt: int = 0, wait: float = 0.0) -> dict:
     """实时：只回 v 之后新增 / 变过的调用，和 nt 之后的轮次。gen 对不上（服务重启、文件被截短 / 换了）→ 整份（reset=True）。
     wait>0 是长轮询：最多等 wait 秒，有新调用马上回；等的时候每 TICK 秒只 stat 一下文件。"""
-    if agent in NO_DATA:
-        return _nodata(agent, sid)
-    if agent not in _KIND:
+    if agent != "claude":
         return {"ok": False, "error": "不认识的应用"}
     end = time.time() + max(0.0, min(WAIT_MAX, float(wait or 0)))
     try:
@@ -532,49 +358,32 @@ def live(agent: str, sid: str, gen: str = "", v: int = 0, nt: int = 0, wait: flo
 
 
 def active(within: float = 6 * 3600) -> dict:
-    """最近在动的那个会话（Claude Code / Codex / DeepSeek Harness 里记录文件最后改过的；Claude 的子代理算到主会话上）。"""
-    best = (0.0, "", "")
+    """最近在动的那个会话（记录文件最后改过的；子代理算到主会话上）。"""
+    best = (0.0, "")
 
-    def see(mt, agent, sid):
+    def see(mt, sid):
         nonlocal best
         if mt > best[0]:
-            best = (mt, agent, sid)
+            best = (mt, sid)
     try:
         proj = S.claude_home() / "projects"
         if proj.is_dir():
             for f in proj.glob("*/*.jsonl"):
                 try:
-                    see(f.stat().st_mtime, "claude", f.stem)
+                    see(f.stat().st_mtime, f.stem)
                 except OSError:
                     pass
             for f in proj.glob("*/*/subagents/agent-*.jsonl"):
                 try:
-                    see(f.stat().st_mtime, "claude", f.parent.parent.name)
+                    see(f.stat().st_mtime, f.parent.parent.name)
                 except OSError:
                     pass
     except Exception:
         pass
-    try:
-        for f in S.rollouts():
-            try:
-                see(f.stat().st_mtime, "codex", f.stem[-36:])
-            except OSError:
-                pass
-    except Exception:
-        pass
-    try:
-        from . import dsh
-        for sf in dsh.session_files():
-            try:
-                see(sf["file"].stat().st_mtime, "dsh", sf["dir"].name)
-            except OSError:
-                pass
-    except Exception:
-        pass
-    mt, agent, sid = best
-    if not agent or time.time() - mt > within:
-        return {"ok": True, "agent": None, "reason": "最近没有在进行的 Claude Code / Codex / DeepSeek Harness 会话"}
-    return {"ok": True, "agent": agent, "id": sid, "mtime": mt, "age": max(0.0, time.time() - mt)}
+    mt, sid = best
+    if not sid or time.time() - mt > within:
+        return {"ok": True, "agent": None, "reason": "最近没有在进行的 Claude Code 会话"}
+    return {"ok": True, "agent": "claude", "id": sid, "mtime": mt, "age": max(0.0, time.time() - mt)}
 
 
 def _totals(calls: list) -> dict:

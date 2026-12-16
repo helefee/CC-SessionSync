@@ -31,7 +31,7 @@ def _status() -> dict:
     claude_sync.forget()
     acc = claude_sync.accounts()
     return {"version": __version__, "home": str(paths.HOME), "claude_home": str(paths.CLAUDE_HOME),
-            "codex_home": str(paths.CODEX_HOME), "accounts": _mask_accounts(acc), "folders": claude_sync.folders(),
+            "accounts": _mask_accounts(acc), "folders": claude_sync.folders(),
             "app_dirs": claude_sync.app_dirs_brief(), "api": api_brief(), "default_source": claude_sync.default_source(), "running": apps.status(),
             "jobs": [j for j in apps.pending() if j["state"] == "waiting"],
             "settings": settings_view(), "auto": claude_sync.auto_status(), "desktop": MODE["desktop"],
@@ -133,10 +133,9 @@ def tray_state(since: int = -1) -> dict:
     u = update.status()
     from . import appclose
     wq = [j for j in apps.pending() if j["state"] == "waiting"]
-    jobs = len(wq)
     wst = watch.status()
-    return {"seq": seq, "events": evs, "settings": s, "auto_sync": bool(s.get("auto_sync")), "jobs": jobs,
-            "job_kinds": sorted({j.get("kind") or "claude" for j in wq}), "closerun": appclose._active(),
+    return {"seq": seq, "events": evs, "settings": s, "auto_sync": bool(s.get("auto_sync")), "jobs": len(wq),
+            "closerun": appclose._active(),
             "update": {"badge": u.get("badge"), "latest": u.get("latest")},
             "acct_handled": watch.handled_since(),
             "acct_pending": wst.get("pending") or {},
@@ -184,20 +183,10 @@ def _settings_dir(k: str, v) -> dict:
         return {"ok": False, "error": f"目录不存在：{v}"}
     settings.update(**{k: str(v) if v else None})
     claude_sync.forget()
-    detect.forget()
     return {"ok": True}
 
 
-def _settings_get(k: str):
-    try:
-        return settings.get(k) or ""
-    except Exception:
-        return ""
-
-
-
 def diag() -> dict:
-    detect.forget()
     r = detect.report()
     acc = _mask_accounts(claude_sync.accounts())
     from . import watch
@@ -207,9 +196,7 @@ def diag() -> dict:
         a = acc.get(k) or {}
         lines.append(f"  {lab}：{a.get('email_masked') or (a.get('accountUuid') or '')[:8] or '—'}"
                      f"{'（' + a['via'] + '）' if a.get('via') else ''}")
-    cx = w.get("codex") or {}
-    lines.append(f"  Codex：{cx.get('label') or '—'}")
-    lines += ["", "数据目录：", f"  本程序：{paths.HOME}", f"  Claude Code：{paths.CLAUDE_HOME}", f"  Codex：{paths.CODEX_HOME}"]
+    lines += ["", "数据目录：", f"  本程序：{paths.HOME}", f"  Claude Code：{paths.CLAUDE_HOME}"]
     ad = claude_sync.app_dirs_brief()
     for x in ad.get("parts") or []:
         lines.append(f"  桌面端 {x.get('name')}：{x.get('path')}（{x.get('why') or ''}）")
@@ -220,18 +207,8 @@ def diag() -> dict:
         lines.append(f"  API 模式会话列表：{ab['bucket']['key'][:14]}…  {ab['bucket']['count']} 个（所有供应商共用）")
     for c in ab.get("cands") or []:
         lines.append(f"    {'→' if c['active'] else ' '} {c['label']}：{'有' if c['exists'] else '没有'}" + (f"，{c['buckets']} 个会话列表文件夹" if c["buckets"] else ""))
-    try:
-        from . import ocstore
-        for k in ("opencode", "zcode"):
-            d = ocstore.detect(k)
-            lines.append(f"{d['name']}：数据 {d['db']}（{'有' if d['db_exists'] else '没有'}）  会话 {d['sessions']} 个 / 项目 {d['projects']} 个"
-                         + (f"  命令行 {d['cli']}" if d.get("cli") else "") + ("  在运行" if d["running"] else "") + (f"  出错：{d['error']}" if d.get("error") else ""))
-    except Exception as e:
-        lines.append(f"OpenCode / ZCode 检测出错：{type(e).__name__}")
     return {"report": r, "accounts": acc, "watch": w, "app_dirs": ad, "api": ab, "text": "\n".join(lines),
-            "claude_home": str(paths.CLAUDE_HOME), "codex_home": str(paths.CODEX_HOME), "dsh_home": _settings_get("dsh_home"),
-            "cursor_user_dir": _settings_get("cursor_user_dir"), "cursor_home": _settings_get("cursor_home"),
-            "opencode_dir": _settings_get("opencode_dir"), "zcode_dir": _settings_get("zcode_dir"),
+            "claude_home": str(paths.CLAUDE_HOME),
             "version": __version__, "frozen": paths.FROZEN, "exe": paths.EXE if paths.FROZEN else None}
 
 
@@ -305,11 +282,11 @@ def reveal_accounts() -> dict:
     except Exception:
         pass
     try:
-        watch.tick()                                  # 把 Codex（和刚换的号）也读一遍
+        watch.tick()                                  # 把刚换的号也读一遍
     except Exception:
         pass
     for rid, m in watch.FULL.items():
-        put(rid, m.get("email"), m.get("name"), m.get("org"), over=rid.startswith("codex:"))
+        put(rid, m.get("email"), m.get("name"), m.get("org"), over=False)
     for v in out.values():
         v["label"] = " · ".join(x for x in (v.get("email"), v.get("name"), v.get("org")) if x)
     return {"ok": True, "accounts": out}
@@ -460,7 +437,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/usage/summary":
                 return usage.summary(f)
             if p == "/api/usage/heatmap":                # 0.4.4：每天用量（日历热力图，最近一年）
-                return usage.heatmap(dict(f, dim=q.get("dim"), key=q.get("key"), happ=q.get("happ")))
+                return usage.heatmap(dict(f, dim=q.get("dim"), key=q.get("key")))
             if p == "/api/usage/logs":
                 return usage.logs(f, int(q.get("offset") or 0), min(500, int(q.get("limit") or 100)))
             if p == "/api/usage/prices":
@@ -549,10 +526,6 @@ class H(BaseHTTPRequestHandler):
                         ch[k] = round(min(hi, max(lo, float(b[k]))), 3)
                     except (TypeError, ValueError):
                         raise ValueError(f"{k} 应该是数字")
-            if "chat_style" in b:                                                 # 对话气泡样式（0.5.2）
-                if b["chat_style"] not in ("app", "unified"):
-                    raise ValueError("气泡样式只能是 app / unified")
-                ch["chat_style"] = b["chat_style"]
             if "chat_width" in b:                                                 # 对话文本宽度（0.5.2）：0 = 全宽
                 try:
                     w = int(round(float(b["chat_width"])))
@@ -573,8 +546,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/appdir":
             return _settings_dir("claude_app_dir", b.get("path") or "")
         if p == "/api/datadir":
-            if b.get("which") not in ("claude_dir", "codex_dir", "dsh_home", "cursor_user_dir", "cursor_home", "opencode_dir", "zcode_dir"):
-                raise ValueError("which 只能是 claude_dir / codex_dir / dsh_home / cursor_user_dir / cursor_home / opencode_dir / zcode_dir")
+            if b.get("which") != "claude_dir":
+                raise ValueError("which 只能是 claude_dir")
             return dict(_settings_dir(b["which"], b.get("path") or ""), note="重启 CC Session Sync 后全面生效")
         if p == "/api/pickdir":
             return detect.pick_folder(b.get("start") or "")
@@ -633,7 +606,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/import/scan":
                 return bigimport.scan(b.get("paths") or [], b.get("folder") or None, bool(b.get("recursive")))
             if p == "/api/import/count":
-                return bigimport.count(str(b.get("file") or ""), b.get("agent") or "claude")
+                return bigimport.count(str(b.get("file") or ""))
             if p == "/api/import/start":
                 return bigimport.start(b.get("files") or [], b.get("cwd") or None, b.get("desktop", True) is not False, b.get("rows") or None)
             if p == "/api/import/cancel":
@@ -663,44 +636,31 @@ class H(BaseHTTPRequestHandler):
             if not x or not x.get("file"):
                 raise FileNotFoundError("找不到这个会话的记录文件")
             cwd = x.get("cwd") if x.get("cwd") and Path(x["cwd"]).is_dir() else str(Path.home())
-            return launch.launch(b["agent"], cwd, b["id"], bool(b.get("dry")))
+            return launch.launch(cwd, b["id"], bool(b.get("dry")))
         if act == "trash-purge":
             return sessions.trash_purge(str(b["batch"]), str(b.get("confirm") or ""))
         # 下面这些会改桌面端的数据：开着就排队
         if act == "batch":
             items, action = list(b.get("items") or []), str(b["action"])
-            out = {"ok": True, "results": []}
-            for agent in ("claude", "codex"):
-                part = [i for i in items if i.get("agent") == agent]
-                if part:
-                    r = apps.run_or_defer(agent, "sessions-batch", {"action": action, "items": part},
-                                          f"{ {'archive': '归档', 'unarchive': '取消归档', 'delete': '删除'}.get(action, action) } {len(part)} 个{ 'Claude' if agent == 'claude' else 'Codex' }会话")
-                    out["results"].append(dict(r, agent=agent))
-                    out["ok"] = out["ok"] and r.get("ok", True) is not False
-            return out
+            return apps.run_or_defer("claude", "sessions-batch", {"action": action, "items": items},
+                                     f"{ {'archive': '归档', 'unarchive': '取消归档', 'delete': '删除'}.get(action, action) } {len(items)} 个会话")
         if act == "rename":
             args = {"agent": b["agent"], "id": b["id"], "name": b.get("name") or "", "write_tool": bool(b.get("write_tool"))}
-            if args["write_tool"] and (args["agent"] == "codex" or sessions._claude_registry().get(args["id"])):
-                return apps.run_or_defer(args["agent"], "sessions-rename", args, f"改名：{args['name'][:30]}")
+            if args["write_tool"] and sessions._claude_registry().get(args["id"]):
+                return apps.run_or_defer("claude", "sessions-rename", args, f"改名：{args['name'][:30]}")
             return dict(sessions.rename(args["agent"], args["id"], args["name"], args["write_tool"]), deferred=False)
         if act == "trash-restore":
-            m = next((t for t in sessions.trash_list() if t["id"] == b["batch"]), None)
-            kinds = {i["agent"] for i in (m or {}).get("items", [])}
-            kind = "codex" if kinds == {"codex"} else "claude"
-            return apps.run_or_defer(kind, "sessions-trash-restore", {"batch": b["batch"], "only": b.get("only")}, f"从回收站还原 {b['batch']}")
+            return apps.run_or_defer("claude", "sessions-trash-restore", {"batch": b["batch"], "only": b.get("only")}, f"从回收站还原 {b['batch']}")
         if act == "undo":
             op = next((o for o in sessions.ops_list(500) if o["id"] == b["op"]), None)
-            kind = "codex" if op and op["items"] and all(i["agent"] == "codex" for i in op["items"]) else "claude"
             if op and op["kind"] == "rename" and not op.get("write_tool"):
                 return dict(sessions.undo(b["op"]), deferred=False)
-            return apps.run_or_defer(kind, "sessions-undo", {"op": b["op"]}, f"撤回 {b['op']}")
+            return apps.run_or_defer("claude", "sessions-undo", {"op": b["op"]}, f"撤回 {b['op']}")
         return None
 
 
 def _import(b: dict) -> dict:
-    """导入 .md / .html / .jsonl：页面把文件内容传过来（浏览器拿不到路径），先存进 ~/.cc-sessionsync/imports/ 再读。
-    文字文件传 text；二进制的（dsh 的 .jsonl.zstd）传 b64。"""
-    import base64
+    """导入 .md / .html / .jsonl：页面把文件内容传过来（浏览器拿不到路径），先存进 ~/.cc-sessionsync/imports/ 再读。"""
     from . import exports
     d = paths.HOME / "imports" / time.strftime("%Y%m%d-%H%M%S")
     files = []
@@ -708,7 +668,7 @@ def _import(b: dict) -> dict:
         name = Path(str(f.get("name") or f"file{i}.md")).name
         if not exports.importable(name):
             raise ValueError(f"只认 .md / .html / .jsonl：{name}")
-        data = base64.b64decode(f["b64"]) if f.get("b64") is not None else str(f.get("text") or "").encode("utf-8")
+        data = str(f.get("text") or "").encode("utf-8")
         d.mkdir(parents=True, exist_ok=True)
         p = d / f"{i:02d}-{name}"
         p.write_bytes(data)
@@ -794,6 +754,8 @@ def start_background(auto_sync: bool | None = None) -> None:
                     _ss.release_idle()
                 except Exception:
                     pass
+                from . import legacy
+                legacy.retry_tick()
                 try:                                            # 自动清理配置备份（0.3.9，缺省关，一天最多一次）
                     from . import bakclean
                     bakclean.auto_tick()

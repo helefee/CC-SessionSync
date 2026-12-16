@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """0.4.9 会话详情的对话样式：后端 chatview.read 给出结构化的记录（你的话 / 回复 / 思考 / 工具调用带结果 / 子代理连到自己的记录），
-大会话只留最后 limit 条；Codex 的命令和输出也对上；/api/sessions/read?rich=1 / sub= 都能用；
+大会话只留最后 limit 条；/api/sessions/read?rich=1 / sub= 都能用；
 前端 chatHtml（用 node 跑）：气泡、Markdown（代码块高亮、列表、表格）、连着的工具合成一组、思考收起、子代理按钮、不放原始 HTML。全是假数据。"""
 import json, os, shutil, subprocess, sys, tempfile, time, uuid
 from datetime import datetime, timezone
@@ -15,7 +15,6 @@ FAILS = []
 def ok(c, m): print(("PASS " if c else "FAIL ") + m); c or FAILS.append(m)
 from cc_sessionsync import chatview as CV, sessions as S
 from chat_fixture import claude_rich
-from codex_fixture import rollout
 H = T / "home"
 PD = H / ".claude/projects/-work-chat"
 sid = str(uuid.uuid4())
@@ -47,21 +46,8 @@ t0 = time.time(); r4 = CV.read("claude", sid4, limit=300); dt = time.time() - t0
 ok(len(r4["entries"]) == 300 and r4["cut"] == r4["total"] - 300 and r4["total"] == 1500 * 9, f"big session keeps last 300 of {r4['total']} ({f4.stat().st_size // 1024} KB, {dt:.2f}s)")
 ok(r4["entries"][-1]["role"] == "assistant" and "找到原因了" in r4["entries"][-1]["text"], "big session tail correct")
 ok(len(CV.read("claude", sid4, limit=99999)["entries"]) == 5000, "limit capped at 5000")
-# Codex：命令 + 输出 + 出错
-CX = H / ".codex"
-fc, tid = rollout(CX, "/work/cx", title="Codex 对话")
-L = fc.read_text(encoding="utf-8").splitlines()
-L.append(json.dumps({"type": "response_item", "timestamp": "2026-10-15T08:09:00Z", "payload": {"type": "function_call", "name": "shell", "call_id": "c9", "arguments": json.dumps({"command": ["bash", "-lc", "false"]})}}))
-L.append(json.dumps({"type": "response_item", "timestamp": "2026-10-15T08:09:01Z", "payload": {"type": "function_call_output", "call_id": "c9", "output": json.dumps({"output": "boom", "metadata": {"exit_code": 1}})}}))
-fc.write_text("\n".join(L) + "\n", encoding="utf-8")
-rc = CV.read("codex", tid)
-ct = [e for e in rc["entries"] if e["role"] == "tool"]
-ok(rc["ok"] and any(e["role"] == "user" for e in rc["entries"]) and ct, "codex rich read")
-ok(ct[0]["name"] == "exec_command" and "rg -n onSubmit" in ct[0]["brief"] and "onSubmit" in ct[0].get("out", ""), "codex command + output paired")
-ok(ct[-1]["brief"] == "bash -lc false" and ct[-1].get("err") and ct[-1]["out"] == "boom", "codex failing command flagged")
-ok(not any(e["role"] == "user" and e["text"].startswith("# AGENTS.md") for e in rc["entries"]), "codex boilerplate user messages skipped")
-# 其它应用：老格式照旧
-ok(CV.read("dsh", "nope")["ok"] is False, "other agents fall back to plain read")
+# 其它应用的会话这个版本不读
+ok(CV.read("codex", sid)["ok"] is False, "other agents are refused")
 # HTTP
 from cc_sessionsync import ui
 import re, threading, urllib.request
@@ -88,11 +74,11 @@ else:
     a = html.index("const CHAT = {seq: 0"); b = html.index("function chatFill(")
     js = """
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const ic = (n, c) => `<svg class="ic ${c || ""}" data-i="${n}"></svg>`; const logo = a => ic(a, "logo"); const when = ts => "T" + ts;
+const ic = (n, c) => `<svg class="ic ${c || ""}" data-i="${n}"></svg>`; const logo = () => ic("claude", "logo"); const when = ts => "T" + ts;
 """ + html[a:b] + """
 const es = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
-const out = {h: chatHtml(es, "claude"), plain: chatHtml([{role: "user", text: "hi", ts: 1}, {role: "tool", text: "Bash  ls -la", ts: 2}, {role: "assistant", text: "<script>alert(1)</script> **b**", ts: 3}], "dsh"),
-  empty: chatHtml([], "claude"), md: mdHtml("- a\\n- b\\n\\n1. x\\n2. y\\n\\n[l](javascript:alert(1)) [ok](https://e.x)\\n\\n<img src=x onerror=alert(1)>")};
+const out = {h: chatHtml(es), plain: chatHtml([{role: "user", text: "hi", ts: 1}, {role: "tool", text: "Bash  ls -la", ts: 2}, {role: "assistant", text: "<script>alert(1)</script> **b**", ts: 3}]),
+  empty: chatHtml([]), md: mdHtml("- a\\n- b\\n\\n1. x\\n2. y\\n\\n[l](javascript:alert(1)) [ok](https://e.x)\\n\\n<img src=x onerror=alert(1)>")};
 console.log(JSON.stringify(out));
 """
     (T / "e.json").write_text(json.dumps(es, ensure_ascii=False), encoding="utf-8")
@@ -109,7 +95,7 @@ console.log(JSON.stringify(out));
     ok("<table>" in h and "<ol>" in h and "<blockquote>" in h and "<h3>找到原因了</h3>" in h, "markdown: heading / list / table / quote")
     ok('class="ccp"' in h, "copy buttons")
     pl = o.get("plain", "")
-    ok('class="tnm">Bash<' in pl and "ls -la" in pl and "&lt;script&gt;" in pl and "<script>" not in pl and "<strong>b</strong>" in pl, "plain entries (other apps) render, HTML escaped")
+    ok('class="tnm">Bash<' in pl and "ls -la" in pl and "&lt;script&gt;" in pl and "<script>" not in pl and "<strong>b</strong>" in pl, "plain entries render, HTML escaped")
     md = o.get("md", "")
     ok("<ul>" in md and "<ol>" in md and 'href="https://e.x"' in md and "javascript:" not in md.split("href=")[-1] and "<img" not in md, "markdown safe links, no raw HTML")
     ok("没有对话内容" in o.get("empty", ""), "empty")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """会话管理：列表 / 读 / 搜 / 导出 / 备份库（增量、去重）/ 改名（只改别名、写进工具标题）/ 归档 / 删除进回收站 / 还原（原位或新副本）/
 彻底删除要确认 / 从备份库恢复 / 账本撤回 / 桌面端开着时排队。全在临时目录。"""
-import hashlib, json, os, sqlite3, sys, tempfile, time, urllib.error, urllib.request
+import hashlib, json, os, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
@@ -19,47 +19,34 @@ def snap_tree(*roots):
             if f.is_file():
                 out[str(f)] = hashlib.sha256(f.read_bytes()).hexdigest()
     return out
-CL, CX, APPD = H / ".claude", H / ".codex", T / "cfg/Claude"
-# Codex 的 state 库（和真的一样有 threads 表）
-rolls = sorted((CX / "sessions").rglob("rollout-*.jsonl"))
-db = CX / "state_5.sqlite"
-c = sqlite3.connect(db)
-c.execute("create table threads (id text primary key, rollout_path text, created_at integer, updated_at integer, source text, model_provider text, cwd text, title text, "
-          "sandbox_policy text, approval_mode text, tokens_used integer, has_user_event integer, archived integer, archived_at integer, first_user_message text, name text)")
-for f in rolls:
-    tid = f.stem[-36:]
-    c.execute("insert into threads (id, rollout_path, created_at, updated_at, model_provider, cwd, title, archived, first_user_message) values (?,?,?,?,?,?,?,0,?)",
-              (tid, str(f), int(f.stat().st_mtime), int(f.stat().st_mtime), "openai", "/work/x", "t-" + tid[:4], "登录页点了没反应"))
-c.commit(); c.close()
-
+CL, APPD = H / ".claude", T / "cfg/Claude"
 from cc_sessionsync import apps, sessions, ui
 L = sessions.list_all()
-ok(len([x for x in L["items"] if x["agent"] == "claude"]) == 6 and len([x for x in L["items"] if x["agent"] == "codex"]) == 4, "list_all: 6 Claude + 4 Codex")
+ok(len(L["items"]) == 6 and {x["agent"] for x in L["items"]} == {"claude"}, "list_all: 6 Claude Code sessions")
 ok("/work/shop" in L["projects"] and len(L["accounts"]) == 2, "projects + accounts for filters")
 cl = next(x for x in L["items"] if x["title"] == "重构支付模块的回调")
-cx = next(x for x in L["items"] if x["agent"] == "codex")
 r = sessions.read("claude", cl["id"]); ok(r["ok"] and r["entries"][0]["role"] == "user" and "webhook" in r["entries"][0]["text"], "read Claude transcript")
-r = sessions.read("codex", cx["id"]); ok(r["ok"] and any(e["role"] == "assistant" for e in r["entries"]) and not any("AGENTS.md" in e["text"] for e in r["entries"]), "read Codex transcript (skips injected context)")
+ok(sessions.read("codex", cl["id"])["ok"] is False, "other agents → refused")
 ok(any(h["id"] == cl["id"] for h in sessions.fulltext("指数退避")["hits"]), "fulltext search")
-e1, e2 = sessions.export("claude", cl["id"], "md"), sessions.export("codex", cx["id"], "jsonl")
+e1, e2 = sessions.export("claude", cl["id"], "md"), sessions.export("claude", cl["id"], "jsonl")
 ok(e1["ok"] and Path(e1["path"]).read_text(encoding="utf-8").count("webhook") and str(T / "ss") in e1["path"], "export md into ~/.cc-sessionsync/exports")
-ok(e2["ok"] and Path(e2["path"]).read_bytes() == Path(cx["file"]).read_bytes(), "export jsonl = raw copy")
+ok(e2["ok"] and Path(e2["path"]).read_bytes() == Path(cl["file"]).read_bytes(), "export jsonl = raw copy")
 
-before = snap_tree(CL, CX, APPD)
-b1 = sessions.backup(why="test"); ok(b1["snapshots"] == 10, f"backup: 10 snapshots ({b1['snapshots']})")
-b2 = sessions.backup(why="test"); ok(b2["snapshots"] == 0 and b2["skipped"] == 10, "backup again: incremental (nothing new)")
+before = snap_tree(CL, APPD)
+b1 = sessions.backup(why="test"); ok(b1["snapshots"] == 6, f"backup: 6 snapshots ({b1['snapshots']})")
+b2 = sessions.backup(why="test"); ok(b2["snapshots"] == 0 and b2["skipped"] == 6, "backup again: incremental (nothing new)")
 f = Path(cl["file"]); data = f.read_bytes()
 with open(f, "ab") as fh: fh.write(b'{"type":"user","message":{"role":"user","content":"more"}}\n')
 b3 = sessions.backup(why="test"); ok(b3["snapshots"] == 1, "backup after a change: 1 new snapshot")
 os.utime(f, (time.time() + 5, time.time() + 5)); b4 = sessions.backup(why="test")
 ok(b4["snapshots"] == 0, "touch without content change: deduped by hash")
 f.write_bytes(data); before[str(f)] = hashlib.sha256(data).hexdigest()
-st = sessions.backup_status(); ok(st["snapshots"] == 11 and st["sessions"] == 10, "backup_status")
-ok(snap_tree(CL, CX, APPD) == before, "backups never modify the source files")
+st = sessions.backup_status(); ok(st["snapshots"] == 7 and st["sessions"] == 6, "backup_status")
+ok(snap_tree(CL, APPD) == before, "backups never modify the source files")
 
 # 改名：只改别名
 r = sessions.rename("claude", cl["id"], "支付回调（新名字）")
-ok(r["ok"] and snap_tree(CL, CX, APPD) == before, "rename (alias only) touches no tool files")
+ok(r["ok"] and snap_tree(CL, APPD) == before, "rename (alias only) touches no tool files")
 ok(next(x for x in sessions.list_all()["items"] if x["id"] == cl["id"])["title"] == "支付回调（新名字）", "alias shows in the list")
 u = sessions.undo(r["op"]); ok(u["ok"] and next(x for x in sessions.list_all()["items"] if x["id"] == cl["id"])["title"] == "重构支付模块的回调", "undo rename → alias gone")
 # 改名：写进 Claude 自己的标题（桌面端登记的 title + 记录末尾 custom-title）
@@ -68,28 +55,13 @@ r = sessions.rename("claude", cl["id"], "支付回调 v2", write_tool=True)
 tail = Path(cl["file"]).read_text(encoding="utf-8").strip().splitlines()[-1]
 idx_titles = [json.loads(Path(x["path"]).read_text(encoding="utf-8")).get("title") for x in sessions._claude_registry()[cl["id"]]]
 ok(r["ok"] and ("支付回调 v2" in idx_titles or json.loads(tail).get("customTitle") == "支付回调 v2"), f"rename write_tool (Claude) {idx_titles} {tail[:80]}")
-u = sessions.undo(r["op"]); ok(u["ok"] and snap_tree(CL, CX, APPD) == before, "undo Claude title rename → files byte-identical")
-# Codex：session_index 追加 + 库里改 title
-r = sessions.rename("codex", cx["id"], "Codex 新标题", write_tool=True)
-last = json.loads((CX / "session_index.jsonl").read_text(encoding="utf-8").strip().splitlines()[-1])
-ok(r["ok"] and last["id"] == cx["id"] and last["thread_name"] == "Codex 新标题", "rename write_tool (Codex) appends session_index")
-c = sqlite3.connect(db); t = c.execute("select name from threads where id=?", (cx["id"],)).fetchone()[0]; c.close()
-ok(t == "Codex 新标题", "rename write_tool (Codex) updates threads.name (like codex-rs update_thread_name)")
-u = sessions.undo(r["op"]); c = sqlite3.connect(db); t = c.execute("select name from threads where id=?", (cx["id"],)).fetchone()[0]; c.close()
-ok(u["ok"] and t is None and (CX / "session_index.jsonl").read_bytes() == Path(before and CX / "session_index.jsonl").read_bytes(), "undo Codex rename")
-ok(hashlib.sha256((CX / "session_index.jsonl").read_bytes()).hexdigest() == before[str(CX / "session_index.jsonl")], "session_index byte-identical after undo")
+u = sessions.undo(r["op"]); ok(u["ok"] and snap_tree(CL, APPD) == before, "undo Claude title rename → files byte-identical")
 
 # 归档 / 取消归档
 r = sessions.batch("archive", [{"agent": "claude", "id": cl["id"]}])
 ok(r["ok"] and all(json.loads(Path(x["path"]).read_text(encoding="utf-8")).get("isArchived") for x in sessions._claude_registry()[cl["id"]]), "archive Claude → isArchived in the Desktop index")
 sessions.undo(r["op"]); ok(not any(json.loads(Path(x["path"]).read_text(encoding="utf-8")).get("isArchived") for x in sessions._claude_registry()[cl["id"]]), "undo archive")
-r = sessions.batch("archive", [{"agent": "codex", "id": cx["id"]}])
-c = sqlite3.connect(db); row = c.execute("select archived, rollout_path from threads where id=?", (cx["id"],)).fetchone(); c.close()
-ok(r["ok"] and row[0] == 1 and "archived_sessions" in row[1] and Path(row[1]).exists() and not Path(cx["file"]).exists(), "archive Codex → moved to archived_sessions + db")
-r2 = sessions.batch("unarchive", [{"agent": "codex", "id": cx["id"]}])
-c = sqlite3.connect(db); row = c.execute("select archived, rollout_path from threads where id=?", (cx["id"],)).fetchone(); c.close()
-ok(r2["ok"] and row[0] == 0 and Path(row[1]).exists() and "archived_sessions" not in row[1], "unarchive Codex")
-before = snap_tree(CL, CX, APPD)
+before = snap_tree(CL, APPD)
 
 # 删除：先备份，再挪进回收站（文件 + 桌面端登记）
 regs = [x["path"] for x in sessions._claude_registry()[cl["id"]]]
@@ -102,20 +74,18 @@ ok(any(s["sid"] == cl["id"] for s in sessions.snapshots()) and sessions.backup_s
 ok(cl["id"] not in {x["id"] for x in sessions.list_all()["items"]}, "deleted session gone from the list")
 ok(any(t["id"] == r["trash"] for t in sessions.trash_list()), "trash_list")
 rr = sessions.trash_restore(r["trash"])
-ok(rr["ok"] and rr["restored"] >= 1 and not rr["copies"] and snap_tree(CL, CX, APPD) == before, "restore from the bin → original paths, byte-identical")
+ok(rr["ok"] and rr["restored"] >= 1 and not rr["copies"] and snap_tree(CL, APPD) == before, "restore from the bin → original paths, byte-identical")
 # 再删一次，原位置又有了文件 → 还原成新副本（不覆盖）
 r = sessions.batch("delete", [{"agent": "claude", "id": cl["id"]}])
 Path(cl["file"]).write_text('{"type":"user","message":{"role":"user","content":"新的同名文件"}}\n', encoding="utf-8")
 rr = sessions.trash_restore(r["trash"])
 ok(rr["copies"] and Path(rr["copies"][0]["path"]).exists() and rr["copies"][0]["new_id"] != cl["id"] and "新的同名文件" in Path(cl["file"]).read_text(encoding="utf-8"),
    "restore when the original exists → new copy with a new session id, original untouched")
-# Codex 删除 / 撤回（db 行也回来）
-r = sessions.batch("delete", [{"agent": "codex", "id": cx["id"]}])
-c = sqlite3.connect(db); gone = c.execute("select count(*) from threads where id=?", (cx["id"],)).fetchone()[0] == 0; c.close()
-ok(r["ok"] and gone, "delete Codex → rollout to the bin + db row removed")
-u = sessions.undo(r["op"])
-c = sqlite3.connect(db); back = c.execute("select count(*) from threads where id=?", (cx["id"],)).fetchone()[0] == 1; c.close()
-ok(u.get("ok") and back and sessions.codex_file(cx["id"]), "undo Codex delete → file + db row back")
+# 老版本删掉的 Codex 会话还在回收站里：这个版本不动它，说清楚
+fb = T / "ss/trash/20260101-000000-codex"; fb.mkdir(parents=True); (fb / "x.jsonl").write_text("{}")
+(fb / "manifest.json").write_text(json.dumps({"id": fb.name, "time": 1, "items": [{"agent": "codex", "id": "t1", "files": [{"from": str(T / "gone.jsonl"), "to": "x.jsonl"}]}]}))
+rr = sessions.trash_restore(fb.name); ok(not rr["ok"] and "0.5.8" in rr["error"] and (fb / "x.jsonl").exists() and not (T / "gone.jsonl").exists(), "a trash batch of another app is left alone, message says which version restores it")
+ok(not sessions.batch("delete", [{"agent": "codex", "id": "t1"}]).get("done"), "batch on another agent does nothing")
 # 彻底删除要输入 DELETE
 r = sessions.batch("delete", [{"agent": "claude", "id": info["sessions"][5][0]}])
 p = sessions.trash_purge(r["trash"]); ok(not p["ok"] and (T / "ss/trash" / r["trash"]).exists(), "purge without confirmation refused")
@@ -139,10 +109,10 @@ def post(u, b):
     except urllib.error.HTTPError as e:
         return dict(json.loads(e.read()), code=e.code)
 (T / "desktop-running").write_text("1")
-before = snap_tree(CL, CX, APPD)
+before = snap_tree(CL, APPD)
 sid2 = info["sessions"][2][0]
 r = post("/api/sessions/batch", {"action": "delete", "items": [{"agent": "claude", "id": sid2}]})
-ok(r["results"][0].get("deferred") and snap_tree(CL, CX, APPD) == before, "API delete while Desktop runs → queued, nothing touched")
+ok(r.get("deferred") and snap_tree(CL, APPD) == before, "API delete while Desktop runs → queued, nothing touched")
 r = post("/api/sessions/rename", {"agent": "claude", "id": sid2, "name": "x", "write_tool": True}); ok(r.get("deferred"), "API rename (write_tool) while Desktop runs → queued")
 r = post("/api/sessions/rename", {"agent": "claude", "id": sid2, "name": "只改别名"}); ok(r.get("ok") and not r.get("deferred"), "API alias rename never needs to wait")
 ok(post("/api/sessions/trash-purge", {"batch": "nope"}).get("ok") is False, "API purge of unknown batch refused")

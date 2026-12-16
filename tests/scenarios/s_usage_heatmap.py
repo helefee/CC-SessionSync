@@ -19,8 +19,9 @@ def at(y, mo, d, h=12): return time.mktime((y, mo, d, h, 0, 0, 0, 0, -1))
 rows = [
     usage.mkrow("a1", "claude-code", "t", at(2026, 10, 29, 9), "s1", "anthropic", 0, "claude-opus-4-5", (100, 1000, 0, 0, 50), 0, 0, "f", proj="D:/w/shop", pt=pt),
     usage.mkrow("a2", "claude-code", "t", at(2026, 10, 29, 23), "s1", "anthropic", 0, "claude-sonnet-4-5", (10, 0, 0, 0, 5), 0, 0, "f", proj="D:/w/web", pt=pt),
-    usage.mkrow("a3", "codex", "t", at(2026, 10, 27), "s2", "openai", 0, "gpt-5.1-codex", (200, 0, 0, 0, 20), 0, 0, "f", proj="D:/w/shop", pt=pt),
+    usage.mkrow("a3", "claude-desktop", "t", at(2026, 10, 27), "s2", "openai", 0, "gpt-5.1-codex", (200, 0, 0, 0, 20), 0, 0, "f", proj="D:/w/shop", pt=pt),
     usage.mkrow("a4", "claude-code", "t", at(2025, 11, 3), "s3", "anthropic", 0, "claude-opus-4-5", (1, 0, 0, 0, 1), 0, 0, "f", proj="D:/w/web", pt=pt),
+    usage.mkrow("cx", "codex", "t", at(2026, 10, 26), "s9", "openai", 0, "gpt-5.5", (500, 0, 0, 0, 5), 0, 0, "f", proj="D:/w/other", pt=pt),   # 老版本记下的其他应用：不算
     usage.mkrow("old", "claude-code", "t", at(2025, 6, 1), "s4", "anthropic", 0, "claude-opus-4-5", (999, 0, 0, 0, 1), 0, 0, "f", proj="D:/w/web", pt=pt),
 ]
 c = usage._conn(); c.executemany(usage.UPSERT, rows); c.commit(); c.close()
@@ -40,20 +41,18 @@ ok([d["d"] for d in usage.heat_rows(h2)] == ["2026-10-27"], "filter: one model")
 h3 = usage.heatmap({"dim": "project", "key": "D:/w/web"}, now=now)
 ok({d["d"] for d in usage.heat_rows(h3)} == {"2026-10-29", "2025-11-03"} and all(d["n"] == 1 for d in usage.heat_rows(h3)), "filter: one project")
 ok(d29["inp"] == 110 and d29["out"] == 55 and d29["cr"] == 1000 and d29["cw"] == 0 and d29["c_out"] > 0, "per-kind tokens and costs for 按类型")
-h5 = usage.heatmap({"happ": "claude"}, now=now)
-ok("2026-10-27" not in {d["d"] for d in usage.heat_rows(h5)} and "2026-10-29" in {d["d"] for d in usage.heat_rows(h5)}, "card's Claude / Codex choice narrows to one app")
-ok(usage.heat_rows(usage.heatmap({"app": "codex", "happ": "claude"}, now=now)) == [], "page app filter and card app choice both apply")
-h4 = usage.heatmap({"app": "codex"}, now=now)
-ok([d["d"] for d in usage.heat_rows(h4)] == ["2026-10-27"] and h4["keys"]["model"] == ["gpt-5.1-codex"], "follows the page's app filter")
+ok("2026-10-26" not in days and "gpt-5.5" not in h["keys"]["model"] and "D:/w/other" not in h["keys"]["project"], "old rows of other apps left out")
+h4 = usage.heatmap({"app": "claude-desktop"}, now=now)
+ok([d["d"] for d in usage.heat_rows(h4)] == ["2026-10-27"] and h4["keys"]["model"] == ["gpt-5.1-codex"], "app filter")
 
 html = (ROOT / "cc_sessionsync" / "index.html").read_text(encoding="utf-8")
 ok('id="usDist"' in html and 'data-dim="1"' in html and 'styleSeg("dist")' not in html, "page: 按模型 / 按项目分布 kept, no extra chart-style switch")
 ok(html.index('id="usDist"') < html.index('id="usTrend"'), "page: 按模型分布 on top, the daily card below")
 ok('trend:"bar"' in html and "o.v056" in html and 'styleSeg("trend")' not in html, "page: simple bar charts by default, no 原样式 / 曲线图 / 矩阵图 switch")
 ok("/api/usage/heatmap" in html and "按天分布 · 最近一年" in html, "page: heatmap helper / API still present (not shown as a third chart style)")
-ok(all(x in html for x in ('"一", "", "三", "", "五"', '"Mon", "", "Wed", "", "Fri"', "hm-leg", "--hm4", "hmKind", "hmApp", "hmModel")), "page: weekday labels (zh / en), legend, colour ramp, card filters")
+ok(all(x in html for x in ('"一", "", "三", "", "五"', '"Mon", "", "Wed", "", "Fri"', "hm-leg", "--hm4", "hmKind", "hmModel")), "page: weekday labels (zh / en), legend, colour ramp, card filters")
 en = json.loads((ROOT / "cc_sessionsync" / "i18n" / "en.json").read_text(encoding="utf-8"))
-ok(all(en.get(k) for k in ("按天分布 · 最近一年", "矩阵图", "少", "多", "用得最多：", "没有用量", "全部应用")), "English strings for the heatmap")
+ok(all(en.get(k) for k in ("按天分布 · 最近一年", "矩阵图", "少", "多", "用得最多：", "没有用量", "全部模型")), "English strings for the heatmap")
 
 print("FAILS:", FAILS) if FAILS else print("ALL OK")
 sys.exit(1 if FAILS else 0)

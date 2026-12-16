@@ -12,7 +12,7 @@ for k in ("CODEX_HOME", "CC_SESSIONSYNC_FAKE_APPS", "CC_SESSIONSYNC_FAKE_APP", "
 from cc_sessionsync import claude_sync as C, detect
 FAILS = []
 def ok(c, m): print(("PASS " if c else "FAIL ") + m); c or FAILS.append(m)
-def reset(): C.forget(); detect.forget()
+reset = C.forget
 REAL = AD / "Claude"; MS = LA / "Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"; CD = LA / "Claude-Data/claude_pzs8sxrjxfjjc"
 A1, O1, A2, O2 = (str(uuid.uuid4()) for _ in range(4))
 proj = T / "claude/projects/p"; proj.mkdir(parents=True)
@@ -47,7 +47,7 @@ r = C.app_resolve()
 ok(r["parts"]["sessions"]["path"].startswith(str(CD)) and r["parts"]["ldb"]["path"].startswith(str(CD)), "active Claude-Data wins for sessions + Local Storage")
 ok(C.accounts()["desktop"]["key"] == f"{A2}/{O2}", "desktop account read from Claude-Data Local Storage")
 ok(str(C.sessions_root()).startswith(str(CD)), "sessions_root → Claude-Data")
-dc = [d for d in detect.candidates("claude", settings={}) if d["kind"] == "app"]
+dc = [d for d in detect.candidates(settings={}) if d["kind"] == "app"]
 ok(any(Path(d["path"]) == CD for d in dc) and any(Path(d["path"]) == REAL for d in dc) and any(Path(d["path"]) == MS for d in dc),
    "detect.candidates lists %APPDATA%, MSIX and Claude-Data")
 ok(not any("Claude-3p" in str(d["path"]) for d in dc), "detect.candidates does not list Claude-3p as app dir")

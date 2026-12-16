@@ -1,17 +1,16 @@
 # -*- coding: utf-8 -*-
 """0.5.1：会话详情里的「Token 流转」（按记录里真实的每次调用用量回放）和「关于」页。临时目录，不碰真实数据，不调模型。
-- 后端 tokenflow.flow：Claude（流式拆行去重、同名工具调两次算两次、工具结果 / isMeta 不算轮次、子代理按时间归到轮次）、Codex（token_count 差值、
-  函数调用挂到下一次用量上、AGENTS.md / environment_context 不算轮次）、DeepSeek Harness（usage）；合计和「用量」页的库逐项对得上
+- 后端 tokenflow.flow：Claude（流式拆行去重、同名工具调两次算两次、工具结果 / isMeta 不算轮次、子代理按时间归到轮次）；合计和「用量」页的库逐项对得上
 - 前端 tfModel（用 node 跑）：粒子个数按单位换算、整段加起来正好等于 floor(合计 / 单位)；输出放大倍数是 1/2/5 序列
 - /api/sessions/tokenflow、/api/about（版本 = __version__、作者 / 仓库 / 许可证和 LICENSE、pyproject 一致）、托盘「关于…」、顶栏按钮"""
 import os, sys, pathlib, json, tempfile, time, re, shutil, subprocess, threading, urllib.request
 from pathlib import Path
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
-T = Path(tempfile.mkdtemp(prefix="ccss-tf-")); H = T / "home"; H.mkdir(); DH = T / "dsh"
+T = Path(tempfile.mkdtemp(prefix="ccss-tf-")); H = T / "home"; H.mkdir()
 os.environ.update(HOME=str(H), USERPROFILE=str(H), CC_SESSIONSYNC_HOME=str(T / "ss"), APPDATA=str(H / "AppData/Roaming"), LOCALAPPDATA=str(H / "AppData/Local"),
-                  XDG_CONFIG_HOME=str(H / "AppData/Roaming"), CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"), DSH_HOME=str(DH),
-                  CC_SESSIONSYNC_FAKE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_FAKE_DSH_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_NO_WATCHER="1")
+                  XDG_CONFIG_HOME=str(H / "AppData/Roaming"), CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"),
+                  CC_SESSIONSYNC_FAKE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_NO_WATCHER="1")
 for k in ("CC_SESSIONSYNC_FAKE_APPS", "CC_SESSIONSYNC_FAKE_APP", "CLAUDE_USER_DATA_DIR"): os.environ.pop(k, None)
 (T / "procs.json").write_text("[]")
 import cc_sessionsync
@@ -69,58 +68,18 @@ ok(abs(t["hit"] - 29600 / (2115 + 29600 + 2300)) < 1e-12, "claude: cache hit rat
 ok(all(x["cost"] and x["cost"] > 0 for x in d["calls"]) and abs(t["cost"] - sum(x["cost"] for x in d["calls"])) < 1e-12 and not t["cost_partial"], "claude: every call priced, cost = sum")
 ok(d["models"][0] == "claude-sonnet-4-5" and set(d["models"]) == {"claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5-20251001"}, f"claude: models by tokens ({d['models']})")
 
-# ---------- Codex：两轮，函数调用挂到下一次用量上 ----------
-from codex_fixture import rollout
-CXF, TID = rollout(H / ".codex", "/w", title="缓存", secret_marker="")
-def ev(ts, p, typ="event_msg"): return {"timestamp": ts, "type": typ, "payload": p}
-def tc(ts, tot, last): return ev(ts, {"type": "token_count", "info": {"total_token_usage": tot, "last_token_usage": last}})
-tu = lambda i, c, o, r: {"input_tokens": i, "cached_input_tokens": c, "output_tokens": o, "reasoning_output_tokens": r, "total_tokens": i + o}
-cx = [ev("2026-10-15T08:00:10.000Z", {"type": "function_call", "name": "exec_command", "arguments": "{}", "call_id": "c9"}, "response_item"),
-      ev("2026-10-15T08:00:11.000Z", {"type": "web_search_call", "status": "completed"}, "response_item"),
-      tc("2026-10-15T08:00:12.000Z", tu(10000, 4000, 900, 300), tu(10000, 4000, 900, 300)),
-      ev("2026-10-15T08:05:00.000Z", {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "再加个过期时间"}]}, "response_item"),
-      ev("2026-10-15T08:05:05.000Z", {"type": "custom_tool_call", "name": "apply_patch", "input": "", "call_id": "c10"}, "response_item"),
-      tc("2026-10-15T08:05:09.000Z", tu(25000, 16000, 1500, 400), tu(15000, 12000, 600, 100))]
-with open(CXF, "a", encoding="utf-8") as fh: fh.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in cx))
-d = TF.flow("codex", TID)
-cs = d["calls"]
-ok(d["ok"] and len(cs) == 2, f"codex: one call per token_count ({len(cs)})")
-ok(cs and (cs[0]["inp"], cs[0]["cr"], cs[0]["out"], cs[0]["reasoning"]) == (6000, 4000, 900, 300), f"codex: first call fresh input = input - cached ({cs[:1]})")
-ok(len(cs) > 1 and (cs[1]["inp"], cs[1]["cr"], cs[1]["out"], cs[1]["reasoning"]) == (3000, 12000, 600, 100), f"codex: second call from the delta ({cs[1:]})")
-ok(cs and "exec_command" in cs[0]["tools"] and "web_search" in cs[0]["tools"] and cs[1]["tools"] == ["apply_patch"], f"codex: tool calls attached to the next usage ({[x['tools'] for x in cs]})")
-ok([x["turn"] for x in cs] == [1, 2] and [t["text"] for t in d["turns"]] == ["登录页点了没反应，帮我看看", "再加个单测", "再加个过期时间"], f"codex: AGENTS.md / environment_context aren't turns ({d['turns']})")
-ok(all(x["reasoning"] <= x["out"] for x in cs), "codex: reasoning is part of output (never more than it)")
-
-# ---------- DeepSeek Harness ----------
-import dsh_fixture as FX
-DSID = "session-00000000-0000-4000-8000-0000000000aa"
-fx = FX.Sess(DSID, "/w")
-fx.add("turn/start", {}); fx.user("导出 CSV")
-fx.assistant([{"type": "tool-call", "id": "c1", "name": "bash", "arguments": "{}"}],
-             usage={"inputTokens": 2100, "outputTokens": 900, "cacheReadTokens": 18000, "cacheWriteTokens": 0, "reasoningTokens": 300, "totalTokens": 21000})
-fx.assistant([{"type": "text", "text": "好了"}], usage={"inputTokens": 300, "outputTokens": 200, "cacheReadTokens": 20000, "cacheWriteTokens": 0, "totalTokens": 20500})
-fx.add("turn/end", {"reason": {"kind": "completed"}})
-(DH / "profiles/desktop").mkdir(parents=True, exist_ok=True); fx.write(DH / "sessions")
-d = TF.flow("dsh", DSID)
-ok(d["ok"] and len(d["calls"]) == 2 and d["calls"][0]["tools"] == ["bash"] and d["calls"][1]["tools"] == [], f"dsh: 2 calls, tool names ({d.get('calls')})")
-ok(d["calls"] and d["calls"][0]["out"] == 900 and d["calls"][0]["reasoning"] == 300 and len(d["turns"]) == 1, "dsh: usage + turns")
-
 # ---------- 合计和「用量」页同一套口径：扫进库里逐项比 ----------
 U.scan(full=True)
 db = U._conn()
-for ag, sid in (("claude", SID), ("codex", TID), ("dsh", DSID)):
-    f = TF.flow(ag, sid)["totals"]
-    r = db.execute("SELECT count(*), sum(inp), sum(cr), sum(cw5 + cw1h), sum(out), sum(tot), sum(c_in + c_cr + c_cw5 + c_cw1h + c_out) FROM calls WHERE sid = ?",
-                   (sid,)).fetchone()
-    ok(r[0] == f["calls"] and tuple(r[1:6]) == (f["inp"], f["cr"], f["cw"], f["out"], f["tot"]) and abs((r[6] or 0) - (f["cost"] or 0)) < 1e-9,
-       f"{ag}: totals match the usage database ({tuple(r)} vs {f})")
+f = TF.flow("claude", SID)["totals"]
+r = db.execute("SELECT count(*), sum(inp), sum(cr), sum(cw5 + cw1h), sum(out), sum(tot), sum(c_in + c_cr + c_cw5 + c_cw1h + c_out) FROM calls WHERE sid = ?",
+               (SID,)).fetchone()
+ok(r[0] == f["calls"] and tuple(r[1:6]) == (f["inp"], f["cr"], f["cw"], f["out"], f["tot"]) and abs((r[6] or 0) - (f["cost"] or 0)) < 1e-9,
+   f"totals match the usage database ({tuple(r)} vs {f})")
 db.close()
 
-# ---------- 没有逐次用量的应用 / 不认识的 / 找不到 ----------
-for ag in ("cursor", "opencode", "zcode"):
-    d = TF.flow(ag, "x")
-    ok(d["ok"] and d["calls"] == [] and d["reason"], f"{ag}: no per-call usage → empty with a reason")
-ok(not TF.flow("nope", "x")["ok"] and not TF.flow("claude", "../../etc")["ok"] and not TF.flow("codex", "no-such-thread")["ok"], "unknown app / bad id → error")
+# ---------- 不认识的应用 / 找不到 ----------
+ok(not TF.flow("codex", "x")["ok"] and not TF.flow("claude", "../../etc")["ok"] and not TF.flow("claude", "no-such-session")["ok"], "unknown app / bad id / missing session → error")
 
 # ---------- 前端 tfModel（node）：粒子按单位换算，整段之和 = floor(合计 / 单位) ----------
 page = (ROOT / "cc_sessionsync" / "index.html").read_text(encoding="utf-8")

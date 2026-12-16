@@ -2,7 +2,7 @@
 """0.5.1：Token 流转的「实时」。临时目录，不碰真实数据，不调模型。
 - 往会话记录里追加行，tokenflow.live 只回新增 / 变过的调用，数字和整份 flow 一致；没变就回空
 - 还没写完的半行先不算，写完才算；流式同一条回复拆成几行时只在 usage 变大时回一次
-- Claude 子代理 agent-*.jsonl 新建 / 追加也跟得上；Codex rollout 追加；DeepSeek Harness（zstd 整份重读）追加
+- Claude 子代理 agent-*.jsonl 新建 / 追加也跟得上
 - 文件被截短 / 换了（新 inode）→ gen 变、reset=True 整份重发；gen 对不上也整份
 - 长轮询：wait 秒内有追加马上回，没有就等满再回空；HTTP /api/sessions/tokenflow/live 和 /active 要 token
 - active() 找到最近在动的会话（子代理也算主会话）；页面接线（实时按钮、等待新调用…、回到实时、减少动态效果）"""
@@ -10,10 +10,10 @@ import os, sys, pathlib, json, tempfile, time, re, shutil, threading, urllib.req
 from pathlib import Path
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
-T = Path(tempfile.mkdtemp(prefix="ccss-tfl-")); H = T / "home"; H.mkdir(); DH = T / "dsh"
+T = Path(tempfile.mkdtemp(prefix="ccss-tfl-")); H = T / "home"; H.mkdir()
 os.environ.update(HOME=str(H), USERPROFILE=str(H), CC_SESSIONSYNC_HOME=str(T / "ss"), APPDATA=str(H / "AppData/Roaming"), LOCALAPPDATA=str(H / "AppData/Local"),
-                  XDG_CONFIG_HOME=str(H / "AppData/Roaming"), CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"), DSH_HOME=str(DH),
-                  CC_SESSIONSYNC_FAKE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_FAKE_DSH_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_NO_WATCHER="1")
+                  XDG_CONFIG_HOME=str(H / "AppData/Roaming"), CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"),
+                  CC_SESSIONSYNC_FAKE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_NO_WATCHER="1")
 for k in ("CC_SESSIONSYNC_FAKE_APPS", "CC_SESSIONSYNC_FAKE_APP", "CLAUDE_USER_DATA_DIR"): os.environ.pop(k, None)
 (T / "procs.json").write_text("[]")
 from cc_sessionsync import tokenflow as TF
@@ -96,44 +96,14 @@ t0 = time.time(); r = TF.live("claude", SID, gen, v, nt, wait=1.0); dt = time.ti
 ok(r["calls"] == [] and 0.9 < dt < 3, f"claude: long-poll times out empty ({dt:.2f}s)")
 ok(r["age"] is not None and r["age"] < 60 and r["live_s"] == TF.LIVE_S, "claude: age / live_s let the page auto-enable live")
 
-# ---------- Codex ----------
-from codex_fixture import rollout
-CXF, TID = rollout(H / ".codex", "/w", title="缓存", secret_marker="")
-d = TF.flow("codex", TID); n0 = len(d["calls"])
-def ev(ts, p, typ="event_msg"): return {"timestamp": ts, "type": typ, "payload": p}
-tu = lambda i, c, o, r: {"input_tokens": i, "cached_input_tokens": c, "output_tokens": o, "reasoning_output_tokens": r, "total_tokens": i + o}
-tot = (d["totals"]["inp"] + d["totals"]["cr"], d["totals"]["cr"], d["totals"]["out"], d["totals"].get("reasoning", 0))
-app(CXF, [ev("2026-10-15T09:00:00.000Z", {"type": "function_call", "name": "apply_patch", "arguments": "{}", "call_id": "cz"}, "response_item"),
-          ev("2026-10-15T09:00:01.000Z", {"type": "token_count", "info": {"total_token_usage": tu(tot[0] + 5000, tot[1] + 4000, tot[2] + 700, tot[3] + 100),
-                                                                           "last_token_usage": tu(5000, 4000, 700, 100)}})])
-r = TF.live("codex", TID, d["gen"], d["v"], len(d["turns"]))
-cc = r["calls"][0] if r.get("calls") else {}
-ok(len(r.get("calls", [])) == 1 and not r["reset"] and r["totals"]["calls"] == n0 + 1, f"codex: only the appended token_count comes back ({len(r.get('calls', []))})")
-ok((cc.get("inp"), cc.get("cr"), cc.get("out"), cc.get("reasoning"), (cc.get("tools") or [None])[-1]) == (1000, 4000, 700, 100, "apply_patch"), f"codex: numbers + pending tool ({cc})")
-ok(r["totals"]["out"] == d["totals"]["out"] + 700, "codex: totals updated")
-
-# ---------- DeepSeek Harness（zstd：变了才整份重读，没变的调用不重发）----------
-import dsh_fixture as FX
-DSID = "session-00000000-0000-4000-8000-0000000000bb"
-fx = FX.Sess(DSID, "/w"); fx.add("turn/start", {}); fx.user("导出 CSV")
-fx.assistant([{"type": "text", "text": "a"}], usage={"inputTokens": 100, "outputTokens": 10, "cacheReadTokens": 1000, "cacheWriteTokens": 0, "totalTokens": 1110})
-(DH / "profiles/desktop").mkdir(parents=True, exist_ok=True); DF = fx.write(DH / "sessions")
-d = TF.flow("dsh", DSID)
-ok(d["ok"] and len(d["calls"]) == 1, "dsh: flow 1 call")
-r = TF.live("dsh", DSID, d["gen"], d["v"], len(d["turns"]))
-ok(r["calls"] == [] and not r["reset"], "dsh: unchanged file → empty")
-fx.assistant([{"type": "text", "text": "b"}], usage={"inputTokens": 20, "outputTokens": 300, "cacheReadTokens": 1100, "cacheWriteTokens": 0, "totalTokens": 1420})
-time.sleep(0.02); fx.write(DH / "sessions")
-r = TF.live("dsh", DSID, d["gen"], d["v"], len(d["turns"]))
-ok(len(r.get("calls", [])) == 1 and r["calls"][0]["out"] == 300 and r["totals"]["calls"] == 2 and not r["reset"], f"dsh: only the new call ({r.get('calls')})")
-
 # ---------- active ----------
 time.sleep(0.05); app(SA, [a("s3", "2026-10-20T10:02:00.000Z", U(1, 1), stop="end_turn", side=True)])
 ac = TF.active()
 ok(ac.get("agent") == "claude" and ac.get("id") == SID and ac["age"] < 60, f"active: newest = claude session via its subagent file ({ac})")
-time.sleep(0.05); app(CXF, [ev("2026-10-15T09:10:00.000Z", {"type": "agent_message", "message": "x"})])
+SID2 = "bbbbbbbb-2222-4333-8444-555555555555"; CF2 = CF.with_name(f"{SID2}.jsonl")
+time.sleep(0.05); app(CF2, [dict(a("z1", "2026-10-20T10:02:30.000Z", U(1, 1), stop="end_turn"), sessionId=SID2)])
 ac = TF.active()
-ok(ac.get("agent") == "codex" and ac.get("id") == TID, f"active: codex rollout touched last ({ac})")
+ok(ac.get("agent") == "claude" and ac.get("id") == SID2, f"active: follows the session written last ({ac})")
 
 # ---------- HTTP ----------
 from cc_sessionsync import ui

@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """0.4.9 会话列表按主会话 / 子会话缩进：
-后端——Claude 桌面端登记里 spawnedFrom.sessionId（local_… 登记号 / 不带 local_ / 直接写 cliSessionId）→ 列表里的 parent；
-Codex 子线程（session_meta.source 里的 parent_thread_id）→ parent。
+后端——Claude 桌面端登记里 spawnedFrom.sessionId（local_… 登记号 / 不带 local_ / 直接写 cliSessionId）→ 列表里的 parent。
 前端——index.html 里的 ssNest / ssFlat（用 node 跑）：多层、父会话不在、有环、搜索带出父会话、折叠、排序。全是假数据。"""
 import json, os, shutil, subprocess, sys, tempfile, uuid
 from datetime import datetime, timezone
@@ -15,7 +14,6 @@ demo_env.build(T)
 FAILS = []
 def ok(c, m): print(("PASS " if c else "FAIL ") + m); c or FAILS.append(m)
 from cc_sessionsync import claude_sync as CS, sessions as S
-from codex_fixture import rollout
 
 p0 = CS.plan()
 tdir = Path(p0["target"]["path"])
@@ -42,7 +40,7 @@ SELF = entry("local_self", "指向自己", {"sessionId": "local_self", "taskId":
 PLAIN = entry("local_plain", "普通会话")
 
 S.invalidate()
-items = {x["id"]: x for x in S.list_all("claude")["items"]}
+items = {x["id"]: x for x in S.list_all()["items"]}
 ok(items[K1].get("parent") == "claude:" + P and items[K1].get("rel") == "side", "side session → parent via local_ registry id")
 ok(items[K2].get("parent") == "claude:" + P and items[K2].get("rel") == "task", "task child → parent")
 ok(items[G1].get("parent") == "claude:" + K1, "grandchild: spawnedFrom without local_ prefix resolves")
@@ -51,24 +49,7 @@ ok(items[FN].get("parent") == "claude:" + P, "child whose registry file name dif
 ok(not items[K4].get("parent") and items[K4].get("parent_missing") and items[K4].get("parent_title") == "早没了", "missing parent → parent_missing + parent_title")
 ok(not items[SELF].get("parent"), "self reference ignored")
 ok(not items[PLAIN].get("parent") and not items[PLAIN].get("parent_missing") and not items[P].get("parent"), "plain / parent sessions have no parent")
-ok(len(items) == len({x["id"] for x in S.list_all("claude")["items"]}), "session count unchanged (children still listed)")
-
-# Codex：父线程 / 子线程
-CX = H / ".codex"
-fp, tp = rollout(CX, "/work/cx", title="Codex 主线程")
-fc, tc = rollout(CX, "/work/cx", title="Codex 子线程", when=datetime(2026, 10, 15, 9, 0, tzinfo=timezone.utc))
-lines = fc.read_text(encoding="utf-8").splitlines()
-m = json.loads(lines[0]); m["payload"]["source"] = {"subagent": {"thread_spawn": {"parent_thread_id": tp, "depth": 1}}}
-fc.write_text("\n".join([json.dumps(m, ensure_ascii=False)] + lines[1:]) + "\n", encoding="utf-8")
-fo, to = rollout(CX, "/work/cx", title="Codex 父线程不在", when=datetime(2026, 10, 15, 10, 0, tzinfo=timezone.utc))
-lines = fo.read_text(encoding="utf-8").splitlines()
-m = json.loads(lines[0]); m["payload"]["source"] = {"subagent": {"thread_spawn": {"parent_thread_id": str(uuid.uuid4())}}}
-fo.write_text("\n".join([json.dumps(m, ensure_ascii=False)] + lines[1:]) + "\n", encoding="utf-8")
-S.invalidate()
-cx = {x["id"]: x for x in S.list_all("codex")["items"]}
-ok(cx[tc].get("parent") == "codex:" + tp and cx[tc].get("rel") == "thread", "codex child thread → parent")
-ok(not cx[tp].get("parent"), "codex parent has no parent")
-ok(cx[to].get("parent_missing") and not cx[to].get("parent"), "codex child with missing parent")
+ok(len(items) == len({x["id"] for x in S.list_all()["items"]}), "session count unchanged (children still listed)")
 
 # 前端：把 index.html 里的 ssNest / ssFlat 拿出来用 node 跑
 node = shutil.which("node")
@@ -125,6 +106,6 @@ console.log(JSON.stringify(out));
 html = (ROOT / "cc_sessionsync/index.html").read_text(encoding="utf-8")
 ok("ssNest(xs, {ctx: ssCtxOn()" in html and "ssFlat(ssNest(vis" in html, "tree and table both nest")
 en = json.loads((ROOT / "cc_sessionsync/i18n/en.json").read_text(encoding="utf-8"))
-ok(all(k in en for k in ("子会话", "侧边会话", "子线程")), "en strings")
+ok(all(k in en for k in ("子会话", "侧边会话", "派生会话")), "en strings")
 print("FAILS", FAILS)
 sys.exit(1 if FAILS else 0)

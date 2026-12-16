@@ -547,9 +547,15 @@ def state() -> dict | None:
 
 
 def _codex_open() -> bool:
+    """Codex 桌面端开着吗：开着时改 config.toml 会在它退出时被盖回去。"""
+    fake = os.environ.get("CC_SESSIONSYNC_FAKE_APP")       # 测试用，和 apps.running 一样
+    if fake:
+        return Path(fake).exists()
     try:
-        from . import apps
-        return bool(apps.running("codex"))
+        from . import detect
+        st = {"total": 0, "denied": 0, "cmd_denied": 0, "errors": []}
+        ps = detect._win_procs(st, ("codex", "chatgpt")) if os.name == "nt" else detect._posix_procs(st)
+        return any(x in (p["exe"] or "").lower() for p in ps for x in ("openai.codex", "codex.app/contents/"))
     except Exception:
         return False
 
@@ -570,16 +576,14 @@ def _codex_needs_work(st: dict) -> bool:
         return False
 
 
-def _queue_codex() -> dict | None:
-    """Codex 桌面端开着：现在改 config.toml 会在它退出时被盖回去 → 排队，等它完全退出再做（和以前「启用卡片」一样）。"""
-    from . import apps
-    if any(j.get("op") == "legacy-codex" and j.get("state") == "waiting" for j in apps._load_q()):
-        return {"deferred": True}
-    return apps.run_or_defer("codex", "legacy-codex", {}, "恢复 Codex 配置（供应商功能已移除）")
+def retry_tick() -> None:
+    """后台循环里调：Codex 那部分还欠着、而它的桌面端已经退出了 → 补做。"""
+    if (state() or {}).get("codex_pending") and not _codex_open():
+        migrate()
 
 
-def migrate(force: bool = False, codex_now: bool = False) -> dict:
-    """第一次启动 0.3.5 时跑一次；Codex 那部分要是排了队，之后每次启动 / 队列执行时再试。每一步都可以重复做（没东西就什么都不做）。"""
+def migrate(force: bool = False) -> dict:
+    """第一次启动 0.3.5 时跑一次；Codex 桌面端开着时那部分先欠着，等它退出（retry_tick）或下次启动再做。每一步都可以重复做（没东西就什么都不做）。"""
     prev = state()
     if prev and not force and not prev.get("codex_pending") and not prev.get("errors"):
         return prev
@@ -588,14 +592,8 @@ def migrate(force: bool = False, codex_now: bool = False) -> dict:
         st = st if isinstance(st, dict) else {}
     except Exception:
         st = {}
-    busy = not codex_now and _codex_open() and _codex_needs_work(st)
+    pending = _codex_open() and _codex_needs_work(st)
     done, errs = [], []
-    try:
-        from . import watch
-        watch.note_self("codex")                      # 我们自己改 Codex 的供应商：别报「账号已切换」
-        watch.note_self("claude")
-    except Exception:
-        pass
 
     def step(fn, *a):
         try:
@@ -625,22 +623,13 @@ def migrate(force: bool = False, codex_now: bool = False) -> dict:
                 out.append(f"Claude Code：{Path(x['file']).name} " + _SAY.get(x["result"], x["result"]))
         return out
 
-    pending = False
-    if busy:
+    if pending:
         # 先把 Claude Code 恢复了；Codex 的配置、后台代理、口令留到 Codex 退出后（代理先留着，开着的 Codex 还能用）
         step(records, ("claude",))
         step(_sweep_claude, st)
         step(_leftover_session_files)
-        try:
-            q = _queue_codex()
-        except Exception as e:
-            q = None
-            errs.append(f"queue: {type(e).__name__}: {e}")
-        if q and q.get("deferred") is False:          # 刚好退出了：已经整套做完
-            return state() or {}
-        pending = bool(q)
-        if pending and not (prev or {}).get("codex_pending"):
-            done.append("Codex 桌面端开着：等它完全退出后再恢复 Codex 配置（已排队，也可以在顶上点「关闭 Codex 并执行」）")
+        if not (prev or {}).get("codex_pending"):
+            done.append("Codex 桌面端开着：等它完全退出后会自动恢复 Codex 配置")
     else:
         step(_stop_proxy, st)                         # 先停代理（它可能还在写 route.json / 用量）
         step(records, ("codex", "claude"))

@@ -51,11 +51,10 @@ $hasMsvc = (Test-Path $vswhere) -and (& $vswhere -latest -products * -requires M
 if ($hasMsvc) { $cc = @("--msvc=latest"); Write-Host "    compiler: MSVC" } else { $cc = @("--mingw64"); Write-Host "    compiler: MinGW64 (Nuitka downloads it)" }
 # 0.4.2 smaller installer: leave out what CC Session Sync never runs (checked with the Nuitka module report + the smoke / health tests)
 #   asyncio / multiprocessing (only reachable from bottle's unused aiohttp adapter / concurrent.futures.process), pure-Python
-#   fallbacks that have a C version (_pydecimal, _pyio), the 2nd zstandard backend (cffi, ~650 KB), libyaml (we use the pure loader),
+#   fallbacks that have a C version (_pydecimal, _pyio),
 #   pywebview's Android jar (unused backends are left to the Nuitka pywebview plugin — nofollow on webview.platforms.cef conflicts with it), dev-only stdlib modules; link-time optimisation and no asserts.
 $slim = @(
     "--nofollow-import-to=asyncio,multiprocessing,concurrent.futures.process,_pydecimal,_pyio,doctest,pdb,xmlrpc,xdrlib,pickletools,pstats,trace,timeit,pyclbr,modulefinder,symtable,cgitb,imaplib,poplib,__phello__,__hello__",
-    "--nofollow-import-to=zstandard.backend_cffi,zstandard._cffi,yaml._yaml,yaml.cyaml",
     "--noinclude-data-files=webview/lib/pywebview-android.jar",
     "--python-flag=no_asserts", "--lto=yes"
 )
@@ -69,7 +68,7 @@ try {
         "--copyright=MIT" "--windows-icon-from-ico=cc_sessionsync\icon.ico" @cc `
         "--output-dir=build\nuitka-app" "--output-filename=CCSessionSync.exe" `
         "--windows-console-mode=attach" "--file-description=CC Session Sync" `
-        "--include-package=cc_sessionsync" "--include-package-data=cc_sessionsync" "--include-package=zstandard" "--include-package=yaml" `
+        "--include-package=cc_sessionsync" "--include-package-data=cc_sessionsync" `
         "--nofollow-import-to=unittest,pydoc,test" "--report=build\nuitka-report.xml" `
         @slim `
         "tools\nuitka\CCSessionSync.py"

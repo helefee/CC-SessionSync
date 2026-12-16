@@ -4,9 +4,8 @@
 导出的文件里藏一份原始 jsonl（zlib + base64，带 sha256）：
 - .md：末尾一个 HTML 注释块 <!-- ccss-raw:v1 … -->（Markdown 渲染时看不见）；开头有 YAML front-matter（标题、来源、会话号、目录）。
 - .html：<script type="application/json" id="ccss-raw">…</script>；页面本身是自包含的（内联 CSS，跟系统浅色 / 深色）。
-0.4.7：「导出原始 jsonl」得到的文件也能直接导回来（.jsonl / dsh 的 .jsonl.zstd），按内容认出是哪个应用的记录
-（Claude Code 会话 / Codex rollout / DeepSeek Harness / Cursor·OpenCode·ZCode 的镜像），走同一套转换器写成新的 Claude Code 会话。
-导回来：有这份原始数据 → 原样还原（Codex 的走转换器）成一个新的 Claude Code 会话；没有（别处来的聊天记录）→ 尽量按
+0.4.7：「导出原始 jsonl」得到的文件也能直接导回来。只认 Claude Code 的会话记录，别的应用的会说明导不了。
+导回来：有这份原始数据 → 原样还原成一个新的 Claude Code 会话；没有（别处来的聊天记录）→ 尽量按
 「你 / 用户 / User」「Claude / Assistant / ChatGPT …」这样的小标题拆成一问一答的纯文字会话。都先演练，写的时候记账本、能撤回。
 """
 from __future__ import annotations
@@ -25,6 +24,7 @@ from pathlib import Path
 from . import __version__
 from . import sessions as S
 
+AGENT = "claude"                       # 文件头里写的来源；别的值是老版本从其他应用导出的，这个版本不导入
 RAW_MD = re.compile(r"<!--\s*ccss-raw:v1\s+(\{.*?\})\s*\n([A-Za-z0-9+/=\s]+?)\s*-->", re.S)
 RAW_HTML = re.compile(r'<script type="application/json" id="ccss-raw">(.*?)</script>', re.S)
 SUB_MD = re.compile(r"<!--\s*ccss-sub:v1\s+(\{.*?\})\s*\n([A-Za-z0-9+/=\s]+?)\s*-->", re.S)       # 0.4.8：子会话的原始记录
@@ -72,28 +72,20 @@ def _when(ts) -> str:
         return ""
 
 
-def _entries(agent: str, raw: bytes) -> list[dict]:
-    return S.parse_bytes(agent, raw)
-
-
-ROLE = {"user": "你", "assistant": None, "tool": "工具"}
-
-
-def _who(agent: str, role: str) -> str:
-    return ROLE.get(role) or {"codex": "Codex", "dsh": "DeepSeek Harness", "cursor": "Cursor", "opencode": "OpenCode", "zcode": "ZCode"}.get(agent, "Claude")
+ROLE = {"user": "你", "assistant": "Claude", "tool": "工具"}
 
 
 # ---------- 导出 ----------
 
-def to_md(agent: str, raw: bytes, meta: dict) -> str:
-    es = _entries(agent, raw)
+def to_md(raw: bytes, meta: dict) -> str:
+    es = S.parse_bytes(raw)
     sha = hashlib.sha256(raw).hexdigest()
-    fm = {"title": meta.get("title") or "", "source": agent, "session": meta.get("id") or "", "cwd": meta.get("cwd") or "",
+    fm = {"title": meta.get("title") or "", "source": AGENT, "session": meta.get("id") or "", "cwd": meta.get("cwd") or "",
           "exported": datetime.now().isoformat(timespec="seconds"), "exporter": f"CC Session Sync {__version__}",
           "messages": sum(1 for e in es if e["role"] != "tool")}
     out = ["---"] + [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fm.items()] + ["---", "", f"# {meta.get('title') or '会话'}", ""]
     if meta.get("cwd"):
-        out += [f"> { {'codex': 'Codex', 'dsh': 'DeepSeek Harness', 'cursor': 'Cursor', 'opencode': 'OpenCode', 'zcode': 'ZCode'}.get(agent, 'Claude Code') } · `{meta['cwd']}`", ""]
+        out += [f"> Claude Code · `{meta['cwd']}`", ""]
     tools: list[str] = []
 
     def flush():
@@ -105,9 +97,9 @@ def to_md(agent: str, raw: bytes, meta: dict) -> str:
             tools.append(e["text"])
             continue
         flush()
-        out += [f"### {_who(agent, e['role'])}" + (f" · {_when(e.get('ts'))}" if e.get("ts") else ""), "", e["text"].rstrip(), ""]
+        out += [f"### {ROLE[e['role']]}" + (f" · {_when(e.get('ts'))}" if e.get("ts") else ""), "", e["text"].rstrip(), ""]
     flush()
-    head = json.dumps({"agent": agent, "id": meta.get("id"), "sha256": sha, "size": len(raw)}, ensure_ascii=False)
+    head = json.dumps({"agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw)}, ensure_ascii=False)
     b64 = _pack(raw)
     out += ["", f"<!-- ccss-raw:v1 {head}", "\n".join(b64[i:i + 100] for i in range(0, len(b64), 100)), "-->", ""]
     for h, b in _kids_payload(meta):                           # 0.4.8：子会话也带上
@@ -151,8 +143,8 @@ footer{color:var(--dim);font-size:12px;margin-top:40px;border-top:1px solid var(
 """
 
 
-def to_html(agent: str, raw: bytes, meta: dict) -> str:
-    es = _entries(agent, raw)
+def to_html(raw: bytes, meta: dict) -> str:
+    es = S.parse_bytes(raw)
     sha = hashlib.sha256(raw).hexdigest()
     title = meta.get("title") or "会话"
     body, tools = [], []
@@ -166,15 +158,14 @@ def to_html(agent: str, raw: bytes, meta: dict) -> str:
             tools.append(e["text"])
             continue
         flush()
-        body.append(f'<div class="m {e["role"]}"><div class="who">{H.escape(_who(agent, e["role"]))}'
+        body.append(f'<div class="m {e["role"]}"><div class="who">{ROLE[e["role"]]}'
                     f'{" · " + _when(e.get("ts")) if e.get("ts") else ""}</div><div class="b">{_render(e["text"])}</div></div>')
     flush()
-    raw_json = json.dumps({"v": 1, "agent": agent, "id": meta.get("id"), "sha256": sha, "size": len(raw), "title": title,
+    raw_json = json.dumps({"v": 1, "agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw), "title": title,
                            "cwd": meta.get("cwd"), "data": _pack(raw)}, ensure_ascii=False).replace("</", "<\\/")
-    src = {"codex": "Codex", "dsh": "DeepSeek Harness", "cursor": "Cursor", "opencode": "OpenCode", "zcode": "ZCode"}.get(agent, "Claude Code")
     return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="generator" content="CC Session Sync {__version__}"><title>{H.escape(title)}</title><style>{CSS}</style></head><body><main>'
-            f'<h1>{H.escape(title)}</h1><div class="meta">{src}{" · " + H.escape(meta["cwd"]) if meta.get("cwd") else ""} · '
+            f'<h1>{H.escape(title)}</h1><div class="meta">Claude Code{" · " + H.escape(meta["cwd"]) if meta.get("cwd") else ""} · '
             f'{sum(1 for e in es if e["role"] != "tool")} 条消息 · 导出于 {datetime.now():%Y-%m-%d %H:%M}</div>'
             + "".join(body) +
             f'<footer>CC Session Sync {__version__} 导出 · 文件里带着原始记录，能用 CC Session Sync 原样导回去</footer></main>'
@@ -208,8 +199,8 @@ def export_many(items: list[dict], fmt: str = "md", label: str = "") -> dict:
                 m = S.find(agent, sid) or {}
                 meta = {"id": sid, "title": m.get("title"), "cwd": m.get("cwd")}
                 from . import bundle
-                meta["kids"] = bundle.children(agent, sid, f)          # 0.4.8：子代理会话一起带上
-            text = to_md(agent, raw, meta) if fmt == "md" else to_html(agent, raw, meta)
+                meta["kids"] = bundle.children(sid, f)          # 0.4.8：子代理会话一起带上
+            text = to_md(raw, meta) if fmt == "md" else to_html(raw, meta)
             p = out_dir / f"{stamp}-{_safe(meta.get('title') or sid)}-{sid[:8]}.{fmt}"
             p.write_text(text, encoding="utf-8", newline="\n")
             files.append(str(p))
@@ -254,13 +245,13 @@ def _plain_turns(text: str, is_html: bool) -> list[tuple[str, str]]:
 
 
 def _records_from_turns(turns: list[tuple[str, str]], cwd: str, title: str) -> bytes:
-    from . import codex_import as CI
+    from . import timeline as TL
     sid, parent, recs = str(uuid.uuid4()), None, []
-    ver, now = CI.claude_version(), time.time()
+    ver, now = TL.claude_version(), time.time()
     for i, (role, text) in enumerate(turns):
         u = str(uuid.uuid4())
         r = {"parentUuid": parent, "isSidechain": False, "userType": "external", "cwd": cwd, "sessionId": sid, "version": ver,
-             "gitBranch": "HEAD", "type": role, "uuid": u, "timestamp": CI.iso(now - (len(turns) - i))}
+             "gitBranch": "HEAD", "type": role, "uuid": u, "timestamp": TL.iso(now - (len(turns) - i))}
         if role == "user":
             r["message"] = {"role": "user", "content": text}
         else:
@@ -272,13 +263,10 @@ def _records_from_turns(turns: list[tuple[str, str]], cwd: str, title: str) -> b
     return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs).encode("utf-8")
 
 
-IMPORT_EXT = (".md", ".markdown", ".html", ".htm", ".jsonl", ".jsonl.zstd")
+IMPORT_EXT = (".md", ".markdown", ".html", ".htm", ".jsonl")
 MAX_IMPORT = None                     # 0.4.8：不再限制大小（大文件流式处理，见 bigimport）
-APP_NAME = {"claude": "Claude Code", "codex": "Codex", "dsh": "DeepSeek Harness", "cursor": "Cursor", "opencode": "OpenCode", "zcode": "ZCode", "antigravity": "Antigravity"}
-CODEX_TYPES = {"session_meta", "response_item", "event_msg", "turn_context", "compacted"}
-JSONL_OK = ("能导入的是本程序「导出原始 jsonl」得到的文件："
-            "Claude Code 会话、Codex 对话（rollout）、DeepSeek Harness 会话（.jsonl / .jsonl.zstd）、Cursor / OpenCode / ZCode / Antigravity 的镜像")
-UNKNOWN_JSONL = "认不出这个 .jsonl 是哪个应用的会话记录。" + JSONL_OK
+JSONL_OK = "能导入的是 Claude Code 的会话记录，或者本程序「导出原始 jsonl」得到的文件"
+UNKNOWN_JSONL = "这个 .jsonl 不是 Claude Code 的会话记录。" + JSONL_OK
 
 
 def importable(name: str) -> bool:
@@ -300,56 +288,26 @@ def _objs(raw: bytes, limit: int = 400) -> list:
     return out
 
 
-def sniff_jsonl(raw: bytes) -> str:
-    """原始 jsonl → 哪个应用的记录：claude / codex / dsh / cursor / opencode / zcode；认不出就报错（中文说明能导什么）。"""
-    if raw[:4] == b"\x28\xb5\x2f\xfd":                    # zstd 帧：只有 dsh 会这样存
-        return "dsh"
+def check_jsonl(raw: bytes) -> None:
+    """原始 jsonl 是不是 Claude Code 的会话记录；不是就报错（说明能导什么）。"""
     objs = [o for o in _objs(raw) if isinstance(o, dict)]
     if not objs:
         raise ValueError("这个 .jsonl 里没有能读的 JSON 行。" + JSONL_OK)
-    from . import ir
-    h = objs[0]
-    if h.get("type") == "cursor" or h.get("format") == "ccss-cursor/1":
-        return "cursor"
-    if h.get("format") in ir.FORMATS or h.get("type") == "ccss-ir":
-        return "zcode" if h.get("agent") == "zcode" else "opencode"
-    if h.get("type") == "session" and "id" in h and "version" in h and "createdAt" in h:
-        return "dsh"
-    if any(o.get("type") in CODEX_TYPES and isinstance(o.get("payload"), dict) for o in objs):
-        return "codex"
-    if any(o.get("type") in ("user", "assistant") and isinstance(o.get("message"), dict) and ("uuid" in o or "sessionId" in o) for o in objs):
-        return "claude"
-    raise ValueError(UNKNOWN_JSONL)
+    if not any(o.get("type") in ("user", "assistant") and isinstance(o.get("message"), dict) and ("uuid" in o or "sessionId" in o) for o in objs):
+        raise ValueError(UNKNOWN_JSONL)
 
 
-def _jsonl_meta(agent: str, raw: bytes, es: list[dict]) -> tuple[str | None, str | None]:
+def _jsonl_meta(raw: bytes, es: list[dict]) -> tuple[str | None, str | None]:
     """→ (标题, 工作目录)，尽量从记录里拿。"""
     title = cwd = None
-    try:
-        if agent == "claude":
-            for o in _objs(raw, 10 ** 7):
-                if not isinstance(o, dict):
-                    continue
-                cwd = cwd or o.get("cwd")
-                if o.get("type") == "custom-title" and o.get("customTitle"):
-                    title = o["customTitle"]
-                elif o.get("type") == "summary" and o.get("summary") and not title:
-                    title = o["summary"]
-        elif agent == "codex":
-            for o in _objs(raw, 50):
-                if isinstance(o, dict) and o.get("type") == "session_meta":
-                    cwd = (o.get("payload") or {}).get("cwd")
-                    break
-        elif agent in ("cursor", "opencode", "zcode"):
-            from . import ir
-            h, _ = ir.load(raw)
-            title, cwd = h.get("title") or h.get("name"), h.get("cwd")
-        elif agent == "dsh":
-            from . import dsh
-            d = dsh.load_bytes(raw, dsh.sniff(raw))["header"]
-            title, cwd = d.get("title"), d.get("cwd")
-    except Exception:
-        pass
+    for o in _objs(raw, 10 ** 7):
+        if not isinstance(o, dict):
+            continue
+        cwd = cwd or o.get("cwd")
+        if o.get("type") == "custom-title" and o.get("customTitle"):
+            title = o["customTitle"]
+        elif o.get("type") == "summary" and o.get("summary") and not title:
+            title = o["summary"]
     if not title:
         u = next((e["text"] for e in es if e["role"] == "user" and e.get("text")), "")
         title = " ".join(u.split())[:40] or None
@@ -357,43 +315,36 @@ def _jsonl_meta(agent: str, raw: bytes, es: list[dict]) -> tuple[str | None, str
 
 
 def parse_jsonl(p: Path, raw: bytes) -> dict:
-    agent = sniff_jsonl(raw)
-    try:
-        es = _entries(agent, raw)
-    except Exception as e:
-        raise ValueError(f"看着像 {APP_NAME[agent]} 的记录，但读不出来：{type(e).__name__}: {e}") from None
+    check_jsonl(raw)
+    es = S.parse_bytes(raw)
     if not any(e["role"] in ("user", "assistant") for e in es):
-        if agent == "dsh" and raw[:4] == b"\x28\xb5\x2f\xfd":
-            from . import dsh
-            if not dsh._zstd_ok():
-                raise ValueError("这是压缩的 DeepSeek Harness 会话（.zstd），缺 zstandard 模块解不开")
-        raise ValueError(f"看着像 {APP_NAME[agent]} 的记录，但里面一条对话消息都没有")
-    title, cwd = _jsonl_meta(agent, raw, es)
-    return {"how": "lossless", "agent": agent, "raw": raw, "title": title or p.name.split(".")[0], "cwd": cwd, "file": str(p),
+        raise ValueError("看着像 Claude Code 的记录，但里面一条对话消息都没有")
+    title, cwd = _jsonl_meta(raw, es)
+    return {"how": "lossless", "agent": AGENT, "raw": raw, "title": title or p.name.split(".")[0], "cwd": cwd, "file": str(p),
             "format": "jsonl", "messages": sum(1 for e in es if e["role"] != "tool"),
             "preview": [dict(e, text=e["text"][:600]) for e in es[:12]], "size": len(raw)}
 
 
 def parse_file(path: str) -> dict:
-    """读一个 .md / .html / .jsonl：→ {how: lossless|plain, agent, raw(bytes), title, cwd, messages, preview[]}"""
+    """读一个 .md / .html / .jsonl：→ {how: lossless|plain, raw(bytes), title, cwd, messages, preview[]}"""
     p = Path(path)
     if not importable(p.name):
         raise ValueError("只认 .md / .html / .jsonl")
     if MAX_IMPORT and p.stat().st_size > MAX_IMPORT:
         raise ValueError(f"文件太大（超过 {MAX_IMPORT // 1048576} MB）")
-    if p.name.lower().endswith((".jsonl", ".jsonl.zstd")):
+    if p.name.lower().endswith(".jsonl"):
         return parse_jsonl(p, p.read_bytes())
     text = p.read_text(encoding="utf-8", errors="replace")
     is_html = p.suffix.lower() in (".html", ".htm")
-    title, cwd, agent, raw, how, j = None, None, "claude", None, "plain", None
+    title, cwd, raw, how, j = None, None, None, "plain", None
     m = RAW_HTML.search(text) if is_html else RAW_MD.search(text)
     if m:
         if is_html:
             j = json.loads(m.group(1).replace("<\\/", "</"))
-            raw, agent, title, cwd = _unpack(j["data"], j["sha256"]), j.get("agent") or "claude", j.get("title"), j.get("cwd")
+            raw, title, cwd = _unpack(j["data"], j["sha256"]), j.get("title"), j.get("cwd")
         else:
             j = json.loads(m.group(1))
-            raw, agent = _unpack(m.group(2), j["sha256"]), j.get("agent") or "claude"
+            raw = _unpack(m.group(2), j["sha256"])
             fm = re.match(r"(?s)^---\n(.*?)\n---\n", text)
             if fm:
                 for line in fm.group(1).splitlines():
@@ -406,16 +357,17 @@ def parse_file(path: str) -> dict:
                         title = v
                     elif k == "cwd":
                         cwd = v or None
+        if (j.get("agent") or AGENT) != AGENT:
+            raise ValueError("这是从其他应用（Codex 等）导出的会话，这个版本只导入 Claude Code 的会话")
         how = "lossless"
     if raw is None:
         h = re.search(r"(?m)^#\s+(.+)$", text) if not is_html else re.search(r"(?is)<title>(.*?)</title>", text)
         title = H.unescape(h.group(1)).strip() if h else p.stem
         turns = _plain_turns(text, is_html)
         raw = _records_from_turns(turns, cwd or str(Path.home()), title)
-        agent = "claude"
-    es = _entries(agent, raw)
+    es = S.parse_bytes(raw)
     kids = read_kids(text, is_html) if how == "lossless" else []     # 0.4.8：带着的子会话
-    return {"how": how, "agent": agent, "raw": raw, "title": title or p.stem, "cwd": cwd, "file": str(p),
+    return {"how": how, "agent": AGENT, "raw": raw, "title": title or p.stem, "cwd": cwd, "file": str(p),
             "messages": sum(1 for e in es if e["role"] != "tool"), "sid": (j or {}).get("id") if how == "lossless" else None,
             "kids": kids, "subs": sum(1 for _, r in kids if r.endswith(".jsonl") and r.startswith("subagents/")), "type": "main",
             "preview": [dict(e, text=e["text"][:600]) for e in es[:12]], "size": len(raw)}

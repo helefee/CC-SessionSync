@@ -64,7 +64,10 @@ d["procs"][3]["exe"] = r"C:\Users\me\AppData\Roaming\Claude\claude-code\2.1.299\
 pl = appclose.plan("claude")
 ok(pl["pids"] == [100, 101, 102] and pl["launch"]["package"] == "Claude_2.42304.0.0_x64__pzs8sxrjxfjjc" and [p["pid"] for p in pl["cli_children"]] == [200],
    "real-world layout (Claude.exe, claude-code\\<ver>\\<hash>) recognised")
-ok(appclose.plan("codex")["running"] and appclose.plan("codex")["pids"] == [400], "Codex desktop recognised separately")
+try:
+    appclose.plan("codex"); ok(False, "other apps refused")
+except ValueError:
+    ok(True, "only the Claude desktop app can be closed")
 ok(appclose._pkg_family("Claude_1.0_x64__pzs8sxrjxfjjc") == ("Claude", "Claude_pzs8sxrjxfjjc") and appclose._pkg_family("x'; rm") == (None, None),
    "package family parsed; odd names rejected (no PowerShell injection)")
 
@@ -87,7 +90,7 @@ lg = fp()["log"]
 ok(v["state"] == "done" and v["relaunched"] is True and v["relaunch_error"] is None, "done; Desktop relaunched and verified running")
 ok([x[0] for x in lg] == ["close", "launch"] and lg[0][1] == [100, 101, 102] and lg[0][2] == [100], "graceful close only (no kill), then launch")
 ok(lg[1][1]["aumid"] == "Claude_pzs8sxrjxfjjc!Claude", "relaunched the same way (MSIX AUMID)")
-ok(300 in pids() and 301 in pids() and 400 in pids(), "CLI-only claude processes and Codex untouched")
+ok(300 in pids() and 301 in pids() and 400 in pids(), "CLI-only claude processes and other apps untouched")
 j = next(x for x in apps._load_q() if x["id"] == r["job"])
 ok(j["state"] == "done" and "done=4" in j["result"], "the sync ran after Desktop exited (4 sessions added)")
 ev = [e for e in events.since(seq0)[1] if e["kind"] == "job"]
@@ -152,6 +155,12 @@ try:
 except ValueError:
     ok(True, "nothing queued → refused")
 
+# 老版本排队的、等 Codex 退出的任务：不会做，标成已取消
+q = apps._load_q(); q.append({"id": "cx1", "kind": "codex", "op": "sessions-batch", "args": {"action": "delete", "items": []}, "title": "删 Codex 会话",
+                               "state": "waiting", "queued": time.time(), "relaunch": None}); apps._save_q(q)
+j = next(x for x in apps._load_q() if x["id"] == "cx1")
+ok(j["state"] == "cancelled" and "只管 Claude Code" in j["result"] and "cx1" not in [x["id"] for x in apps.pending() if x["state"] == "waiting"], "queued jobs of other apps (from older versions) are cancelled, not run")
+
 # ---------- 后台等待进程的重新打开也会确认 ----------
 procs()
 q = apps._load_q(); q.append({"id": "w1", "kind": "claude", "op": "claude-sync", "args": {"target": None, "source": "desktop"}, "title": "同步",
@@ -188,10 +197,10 @@ def call(path, body=None, tok=True):
 ok(call("/api/apps/close-plan?kind=claude", tok=False).get("_code") == 403, "close-plan needs the token")
 ok(call("/api/apps/close-run", {"kind": "claude"}, tok=False).get("_code") == 403, "close-run needs the token")
 r = queue_sync()          # （前面已经补齐了，/api/sync 现在会说「没有要补的」；排队走同一个 run_or_defer）
-pl = call("/api/apps/close-plan?kind=claude")
+pl = call("/api/apps/close-plan")
 ok(r.get("deferred") and pl["running"] and any(x["id"] == r["job"] for x in pl["jobs"]), "API: plan lists the queued job")
-ts = call("/api/tray?since=-1"); ok(ts["job_kinds"] == ["claude"] and ts["closerun"] is None, "tray state: which desktop the queue waits for")
-v = call("/api/apps/close-run", {"kind": "claude", "jobs": [r["job"]]})
+ts = call("/api/tray?since=-1"); ok(ts["jobs"] == 1 and ts["closerun"] is None, "tray state: number of queued jobs")
+v = call("/api/apps/close-run", {"jobs": [r["job"]]})
 ok(call("/api/tray?since=-1")["closerun"]["id"] == v["id"], "tray state shows the running close-run (banner)")
 t0 = time.time()
 while call("/api/apps/close-run?id=" + v["id"])["state"] not in ("done", "failed") and time.time() - t0 < 20:

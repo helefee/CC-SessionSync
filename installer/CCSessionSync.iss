@@ -3,7 +3,7 @@
 ; - per-user install to %LOCALAPPDATA%\Programs\CCSessionSync ({userpf}), no admin / UAC
 ; - Start menu shortcut, optional desktop shortcut, uninstaller registered under the current user
 ; - same AppId => upgrades in place; a running copy (maybe hidden in the tray) is asked to quit first (CCSessionSync.exe --quit)
-; - files still in use (an after-quit helper waiting for Claude / Codex to exit) are renamed out of the way instead of blocking
+; - files still in use (an after-quit helper waiting for Claude to exit) are renamed out of the way instead of blocking
 ; - silent update from the app (only after the user clicked 立即更新):
 ;     Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART /RELAUNCH=1 [/RELAUNCHARGS="--port N"]
 ; - user data (~\.cc-sessionsync) is never touched by install / uninstall (except the small update-rollback.json note below)

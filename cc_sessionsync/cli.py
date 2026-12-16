@@ -21,7 +21,7 @@ def _t(ts: float | None) -> str:
 def cmd_status(a) -> int:
     acc = claude_sync.accounts()
     print(f"CC Session Sync {__version__}   数据目录 {paths.HOME}")
-    print(f"Claude Code 数据 {paths.CLAUDE_HOME}    Codex 数据 {paths.CODEX_HOME}")
+    print(f"Claude Code 数据 {paths.CLAUDE_HOME}")
     ad = claude_sync.app_dirs_brief()
     for x in ad["parts"]:
         print(f"Claude 桌面端 {x['name']}：{x['path']}（{x['why']}）")
@@ -31,13 +31,7 @@ def cmd_status(a) -> int:
         tag = "、".join(n for n, s in (("桌面端", "desktop"), ("命令行", "cli")) if acc[s].get("key") == f["key"])
         print(f"  {f['key']}  会话 {f['count']:>3}  最近 {_t(f['latest'])}{'  ← ' + tag + '当前' if tag else ''}")
     st = apps.status()
-    print("Claude 桌面端：" + ("开着" if st.get("claude") else "没开") + "    Codex 桌面端：" + ("开着" if st.get("codex") else "没开"))
-    try:
-        from . import sessions as S
-        ncx = sum(1 for _ in S.codex_sessions())
-    except Exception:
-        ncx = 0
-    print(f"Codex 对话 {ncx} 个（只读列出会话，不再提供导入转换）")
+    print("Claude 桌面端：" + ("开着" if st.get("claude") else "没开"))
     q = [j for j in apps.pending() if j["state"] == "waiting"]
     if q:
         print(f"排队中 {len(q)} 个（等桌面端退出后做）：" + "；".join(j["title"] for j in q))
@@ -129,7 +123,6 @@ def cmd_jobs(a) -> int:
 
 
 def cmd_diag(a) -> int:
-    detect.forget()
     print(detect.text())
     return 0
 
@@ -149,14 +142,14 @@ def cmd_selfcheck(a) -> int:
 def cmd_sessions(a) -> int:
     from . import sessions
     if a.sess_cmd == "list":
-        r = sessions.list_all(a.agent)
+        r = sessions.list_all()
         for x in r["items"][: a.n]:
-            print(f"{_t(x['last'])}  {x['agent']:<6} {x['id'][:8]}  {x['title'][:50]}  ·  {x.get('cwd') or ''}"
+            print(f"{_t(x['last'])}  {x['id'][:8]}  {x['title'][:50]}  ·  {x.get('cwd') or ''}"
                   + (f"  [{x['why']}]" if x.get("why") else ""))
         print(f"\n共 {len(r['items'])} 个")
         return 0
     if a.sess_cmd == "export":
-        r = sessions.export(a.agent, a.id, a.fmt)
+        r = sessions.export("claude", a.id, a.fmt)
         print(("✓ " + r["path"]) if r.get("ok") else ("✗ " + r["error"]))
         return 0 if r.get("ok") else 1
     if a.sess_cmd == "trash":
@@ -226,7 +219,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="cc-sessionsync", description="Claude Code 换号后会话补齐、会话管理、用量统计")
     ap.add_argument("--version", action="version", version=f"cc-sessionsync {__version__}")
     sub = ap.add_subparsers(dest="cmd", metavar="{desktop,status,sync,backups,clean-backups,restore,verify,auto,import,sessions,usage,settings,jobs,diag,selfcheck,ui}")
-    sub.add_parser("status", help="看当前账号、会话文件夹、Codex 对话数").set_defaults(fn=cmd_status)
+    sub.add_parser("status", help="看当前账号、会话文件夹").set_defaults(fn=cmd_status)
     s = sub.add_parser("sync", help="把别的账号下的 Claude 会话补进当前账号的会话列表")
     s.add_argument("--dry-run", action="store_true", help="只演练，不写")
     s.add_argument("--to", help="目标 账号/组织 文件夹（缺省当前账号）")
@@ -255,7 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
     j = sub.add_parser("jobs", help="排队等桌面端退出的任务")
     j.add_argument("--cancel", metavar="ID")
     j.set_defaults(fn=cmd_jobs)
-    sub.add_parser("diag", help="打印 Claude / Codex 检测报告").set_defaults(fn=cmd_diag)
+    sub.add_parser("diag", help="打印 Claude 检测报告").set_defaults(fn=cmd_diag)
     im = sub.add_parser("import", help="导入 .md / .html / .jsonl（文件或文件夹）成新的 Claude Code 会话（缺省只预览；--apply 才写）")
     im.add_argument("paths", nargs="+")
     im.add_argument("--apply", action="store_true")
@@ -270,17 +263,15 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--auto", action="store_true", help="界面开着时顺便自动同步（桌面端没开时补齐）")
     ui.set_defaults(fn=cmd_ui)
     sub.add_parser("desktop", help="打开桌面窗口（缺省；--port / --minimized / --quit，见 desktop --help）")
-    sc = sub.add_parser("selfcheck", help="自检：程序文件、数据目录、凭据管理器、Claude / Codex、更新地址")
+    sc = sub.add_parser("selfcheck", help="自检：程序文件、数据目录、凭据管理器、Claude、更新地址")
     sc.add_argument("--offline", action="store_true", help="不查更新地址")
     sc.add_argument("--json", action="store_true")
     sc.set_defaults(fn=cmd_selfcheck)
     se = sub.add_parser("sessions", help="会话管理（只读命令；改动请在窗口里做）")
     ss = se.add_subparsers(dest="sess_cmd", required=True)
-    x = ss.add_parser("list", help="列出 Claude Code / Codex 会话")
-    x.add_argument("--agent", choices=("claude", "codex"))
+    x = ss.add_parser("list", help="列出 Claude Code 会话")
     x.add_argument("-n", type=int, default=40)
     x = ss.add_parser("export", help="导出一个会话（md / jsonl）")
-    x.add_argument("agent", choices=("claude", "codex"))
     x.add_argument("id")
     x.add_argument("--fmt", choices=("md", "html", "jsonl"), default="md")
     ss.add_parser("trash", help="回收站")
@@ -290,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     us.add_argument("--full", action="store_true")
     us.set_defaults(fn=cmd_usage)
     aq = sub.add_parser("after-quit")
-    aq.add_argument("kind", choices=("claude", "codex"))
+    aq.add_argument("kind", choices=("claude",))
     aq.set_defaults(fn=cmd_after_quit)
     sub.add_parser("key")
     he = sub.add_parser("health")                 # 0.4.2：安装程序更新后跑的启动自检（不开窗口）

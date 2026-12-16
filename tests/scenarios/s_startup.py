@@ -1,35 +1,19 @@
 # -*- coding: utf-8 -*-
 """0.4.0：启动先给上次的会话列表（快照），后台按文件头缓存增量刷新；没改过的文件不再打开；列表精简、点开再要详情；大会话只留最后几条；空闲放掉缓存。全在临时目录。"""
-import os, sys, pathlib, json, tempfile, hashlib, sqlite3, subprocess, uuid, time
+import builtins, os, sys, pathlib, json, tempfile, uuid, time
 from pathlib import Path
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
 T = Path(tempfile.mkdtemp(prefix="ccss-xs-")); H = T / "home"; H.mkdir()
-OCD, ZH, DH = T / "xdg" / "opencode", H / ".zcode", T / "dshhome"
-if os.name == "nt":
-    cli = T / "opencode.cmd"; cli.write_text(f'@"{sys.executable}" "{ROOT / "tests" / "fake_opencode.py"}" %*\n')
-else:
-    cli = T / "opencode"; cli.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{ROOT / "tests" / "fake_opencode.py"}" "$@"\n'); cli.chmod(0o755)
 os.environ.update(HOME=str(H), USERPROFILE=str(H), CC_SESSIONSYNC_HOME=str(T / "ss"), APPDATA=str(H / "AppData/Roaming"), LOCALAPPDATA=str(H / "AppData/Local"),
-                  XDG_CONFIG_HOME=str(H / "AppData/Roaming"), CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"), DSH_HOME=str(DH),
-                  CC_SESSIONSYNC_OPENCODE_DATA=str(OCD), CC_SESSIONSYNC_ZCODE_HOME=str(ZH), CC_SESSIONSYNC_OPENCODE_CLI=str(cli),
-                  FAKE_OC_LOG=str(T / "oc.log"), CURSOR_USER_DIR=str(T / "cu"), CURSOR_CONFIG_DIR=str(H / ".cursor"),
-                  CC_SESSIONSYNC_FAKE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_FAKE_APP=str(T / "running"), CC_SESSIONSYNC_FAKE_DSH_PROCS=str(T / "procs.json"),
-                  CC_SESSIONSYNC_FAKE_CURSOR_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_FAKE_OPENCODE_PROCS=str(T / "procs.json"),
-                  CC_SESSIONSYNC_FAKE_ZCODE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_NO_WATCH="1", CC_SESSIONSYNC_NO_USAGE="1", CC_SESSIONSYNC_NO_BACKUP="1",
-                  CC_SESSIONSYNC_NO_WATCHER="1")
-os.environ.pop("XDG_DATA_HOME", None)
+                  XDG_CONFIG_HOME=str(H / "AppData/Roaming"), CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"),
+                  CC_SESSIONSYNC_FAKE_PROCS=str(T / "procs.json"), CC_SESSIONSYNC_FAKE_APP=str(T / "running"), CC_SESSIONSYNC_NO_WATCH="1",
+                  CC_SESSIONSYNC_NO_USAGE="1", CC_SESSIONSYNC_NO_BACKUP="1", CC_SESSIONSYNC_NO_WATCHER="1")
 (T / "procs.json").write_text("[]")
-import builtins
-import oc_fixture as OF, codex_fixture as CF, dsh_fixture as DF, cursor_fixture as CuF
-from cc_sessionsync import sessions as S, listcache as L, ui, dsh, paths
+from cc_sessionsync import sessions as S, listcache as L, ui
 FAILS = []
 def ok(c, m): print(("PASS " if c else "FAIL ") + m); c or FAILS.append(m)
 CWD = str(T / "proj"); Path(CWD).mkdir()
-OF.opencode(OCD, CWD); OF.zcode(ZH, CWD)
-CF.rollout(H / ".codex", CWD)
-DSID = str(uuid.uuid4()); DF.rich(DSID, CWD, DH).write(DH / "sessions")
-CUD = T / "cu"; CuF.rich(CUD, CWD, CuF.ws_storage(CUD, CWD)).write(CUD)
 NOW = time.time()
 def claude(sid, title, ask, n=1, days=1.0):
     pj = H / ".claude" / "projects" / "-proj"; pj.mkdir(parents=True, exist_ok=True)
@@ -57,27 +41,26 @@ def counting_open(f, *a, **k):
         READS.append(str(f))
     return real_open(f, *a, **k)
 S.open = counting_open
-loads = []
-real_load = dsh.load
-import traceback
-dsh.load = lambda f, *a, **k: loads.append("".join(traceback.format_stack(limit=6))) or real_load(f, *a, **k)
 
 def relaunch():
     """当成程序重开：内存里的东西都清掉，磁盘上的缓存留着。"""
     S._LIST.update(bytes=None, at=0.0, gen=0, sig=None, refreshing=False, booted=False, snap=None)
-    L.reset_memory(); dsh._CACHE.clear(); READS.clear(); loads.clear()
+    L.reset_memory(); READS.clear()
 def wait_refresh(t=30):
     end = time.time() + t
     while time.time() < end and (S._LIST["refreshing"] or S._LIST["snap"] is not None):
         time.sleep(0.05)
 
 # ---------- 第一次启动：没有缓存，现算 ----------
+L.cache_dir().mkdir(parents=True); old = L.cache_dir() / "sessions-list.json"      # 老版本的快照（里面还有 Codex 的会话）：不用，删掉
+old.write_bytes(S._HEAD + b', "gen": 1, "items": [{"agent": "codex", "id": "x"}]}')
 r = S.list_parsed()
 n0 = len(r["items"])
-ok(r["stale"] is False and n0 >= 306 and {x["agent"] for x in r["items"]} >= {"claude", "codex", "dsh", "cursor", "opencode", "zcode"}, f"first launch: computed list of {n0}, all six apps")
+ok(r["stale"] is False and n0 == 301 and {x["agent"] for x in r["items"]} == {"claude"}, f"first launch: computed list of {n0}")
 ok(len(READS) >= 301 and L.heads_file().exists() and L.list_file().exists(), f"first launch reads files ({len(READS)}) and writes caches")
+ok(not old.exists(), "list snapshot of older versions (with other apps' sessions) is ignored and removed")
 ok(list(r)[0] == "stale", "first key of the list JSON is stale")
-x = next(x for x in r["items"] if x["agent"] == "claude")
+x = r["items"][0]
 ok("file" not in x and "resume" not in x and len(x["first"]) <= S.FIRST_MAX, "list items are slim (no file / resume, first cut)")
 it = ui.H._get(None, "/api/sessions/item", {"agent": "claude", "id": x["id"]})
 ok(it["ok"] and it["item"]["resume"].endswith(x["id"]) and it["item"]["file"].endswith(".jsonl"), "details load on demand (/api/sessions/item)")
@@ -94,7 +77,7 @@ ok(ui.H._get(None, "/api/sessions/gen", {})["stale"] in (True, False), "gen endp
 wait_refresh()
 g = S.list_gen()
 ok(not g["stale"] and not g["refreshing"], "background refresh finished")
-ok(not READS and not loads, f"refresh with nothing changed: 0 Claude files opened ({len(READS)}), 0 dsh sessions decoded ({len(loads)})")
+ok(not READS, f"refresh with nothing changed: 0 files opened ({len(READS)})")
 v2 = S.list_parsed()
 ok(v2["stale"] is False and len(v2["items"]) == n0 and v2["gen"] == g["gen"], "after refresh: fresh list, same content")
 

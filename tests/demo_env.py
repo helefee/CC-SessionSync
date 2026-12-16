@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""造一套假的 Claude / Codex 数据（两个 Claude 账号、几段 Claude Code 会话、几个 Codex 对话、用量），给界面截图和手工测试用。
+"""造一套假的 Claude 数据（两个 Claude 账号、几段 Claude Code 会话、用量），给界面截图和手工测试用。
 用法：python tests/demo_env.py <目录> [--serve 8799]   —— 只写 <目录>，不碰真实数据。
 --serve：设好环境变量后在那个端口起界面（不开浏览器）。"""
 from __future__ import annotations
@@ -14,9 +14,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from codex_fixture import append_turn, rollout  # noqa: E402
-
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 U = lambda: str(uuid.uuid4())
 
@@ -24,10 +21,9 @@ U = lambda: str(uuid.uuid4())
 def env_for(T: Path) -> dict:
     H = T / "home"
     return dict(HOME=str(H), USERPROFILE=str(H), XDG_CONFIG_HOME=str(T / "cfg"), APPDATA=str(T / "cfg"), LOCALAPPDATA=str(T / "la"),
-                CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"), GEMINI_HOME=str(T / "gemini"), CC_SESSIONSYNC_HOME=str(T / "ss"),
+                CLAUDE_CONFIG_DIR=str(H / ".claude"), CODEX_HOME=str(H / ".codex"), CC_SESSIONSYNC_HOME=str(T / "ss"),
                 CC_SESSIONSYNC_FAKE_APP=str(T / "desktop-running"),
-                CURSOR_USER_DIR=str(T / "cfg" / "Cursor" / "User"), CURSOR_CONFIG_DIR=str(H / ".cursor"), CC_SESSIONSYNC_FAKE_CURSOR_PROCS=str(T / "noprocs.json"), CC_SESSIONSYNC_FAKE_PROCS=str(T / "noprocs.json"),
-                CC_SESSIONSYNC_FAKE_OPENCODE_PROCS=str(T / "noprocs.json"), CC_SESSIONSYNC_FAKE_ZCODE_PROCS=str(T / "noprocs.json"),
+                CC_SESSIONSYNC_FAKE_PROCS=str(T / "noprocs.json"),
                 CC_SESSIONSYNC_NO_WATCHER="1", CC_SESSIONSYNC_KEYSTORE="file", PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
                 CC_SESSIONSYNC_UPDATE_URL=(T / "release.json").as_uri())
 
@@ -105,11 +101,6 @@ def agentic_transcript(f: Path, sid: str, cwd: str, when: datetime, model="claud
                               "usage": {"input_tokens": 2400 if k == 0 else 20, "output_tokens": 220, "cache_read_input_tokens": 3000 * k, "cache_creation_input_tokens": 2500}}})
     sub.write_text("\n".join(json.dumps(x) for x in S) + "\n", encoding="utf-8")
     os.utime(f, (t.timestamp(), t.timestamp()))
-
-
-def jwt(claims: dict) -> str:
-    b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")
-    return f"{b({'alg': 'none'})}.{b(claims)}.sig"
 
 
 def build(T: Path, extra: bool = False) -> dict:
@@ -223,29 +214,6 @@ def build(T: Path, extra: bool = False) -> dict:
     (H / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": A2, "organizationUuid": O2, "emailAddress": "zhang.wei@example.com",
                                                                   "displayName": "Zhang Wei"}}), encoding="utf-8")
     (H / ".claude/settings.json").write_text(json.dumps({"model": "sonnet"}), encoding="utf-8")
-    cx = H / ".codex"
-    for j, (t, cwd, days) in enumerate((("修登录页的 bug", "/work/web", 1), ("给订单接口加缓存", "/work/shop", 3),
-                                        ("升级 Node 到 22", "/work/cc-tools", 6), ("写部署文档", "/work/infra", 12))):
-        f, tid = rollout(cx, cwd, title=t, when=NOW - timedelta(days=days, hours=j))
-        if j == 1:
-            append_turn(f, "缓存过期时间多少合适", "订单详情 60 秒，列表 10 秒。")
-        with open(f, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"timestamp": iso(NOW - timedelta(days=days)), "type": "event_msg", "payload": {"type": "token_count", "info": {
-                "total_token_usage": {"input_tokens": 42000 + j * 900, "cached_input_tokens": 30000, "output_tokens": 2100 + j * 50, "reasoning_output_tokens": 600, "total_tokens": 44100},
-                "last_token_usage": {"input_tokens": 42000, "cached_input_tokens": 30000, "output_tokens": 2100, "reasoning_output_tokens": 600, "total_tokens": 44100}}}}) + "\n")
-            if extra:                                    # 截图用：多几次累计值增长，Codex 曲线不至于只有几个点
-                tot = [42000 + j * 900, 30000, 2100 + j * 50]
-                for e in range(18):
-                    tot = [tot[0] + 9000 + 700 * e, tot[1] + 6000 + 500 * e, tot[2] + 400 + 30 * e]
-                    tu = {"input_tokens": tot[0], "cached_input_tokens": tot[1], "output_tokens": tot[2], "reasoning_output_tokens": 300, "total_tokens": tot[0] + tot[2]}
-                    fh.write(json.dumps({"timestamp": iso(NOW - timedelta(days=(days + e * 0.7) % 13, hours=e)), "type": "event_msg", "payload": {"type": "token_count", "info": {
-                        "total_token_usage": tu, "last_token_usage": tu}}}) + "\n")
-        t = (NOW - timedelta(days=days, hours=j)).timestamp() + 1800
-        os.utime(f, (t, t))
-    (cx / "config.toml").write_text('model = "gpt-5.5"\nmodel_provider = "openai"\n', encoding="utf-8")
-    (cx / "auth.json").write_text(json.dumps({"auth_mode": "chatgpt", "tokens": {"account_id": "acct-" + U()[:8],
-                                                                                   "id_token": jwt({"email": "li.na@example.com"}),
-                                                                                   "access_token": "FAKE-NOT-A-TOKEN"}}), encoding="utf-8")
     (T / "release.json").write_text(json.dumps({"tag_name": "v9.9.9", "name": "v9.9.9", "draft": False, "prerelease": False,
                                                  "html_url": "https://github.com/helefee/CC-SessionSync/releases/tag/v9.9.9",
                                                  "body": "- （演示用的假版本）\n- 修：托盘菜单偶尔不刷新",
@@ -255,93 +223,6 @@ def build(T: Path, extra: bool = False) -> dict:
                                                             {"name": "CCSessionSync-Setup-9.9.9.exe.sha256", "size": 90,
                                                              "browser_download_url": "https://example.invalid/CCSessionSync-Setup-9.9.9.exe.sha256"}]}),
                                    encoding="utf-8")
-    try:                                             # DeepSeek Harness（只在演示 / 截图时加：CCSS_DEMO_DSH=1）：两个会话（一个压缩过、带工具和图片），按 dsh 第 4 版格式写
-        if not os.environ.get("CCSS_DEMO_DSH"):
-            raise ImportError
-        import dsh_fixture as FX
-        DH = H / ".dsh"
-        (DH / "profiles/desktop").mkdir(parents=True, exist_ok=True)
-        for j, (sid, cwd, title, days) in enumerate((("session-" + U(), "/work/web", "排查首页白屏", 1), ("session-" + U(), "/work/shop", "订单导出 CSV", 4))):
-            fx = FX.rich(sid, cwd, DH) if j == 0 else FX.Sess(sid, cwd)
-            fx.header["createdAt"] = int((NOW - timedelta(days=days)).timestamp() * 1000)
-            if j:
-                fx.t = fx.header["createdAt"]
-                fx.add("turn/start", {}); fx.user("把订单导出成 CSV，带表头")
-                fx.assistant([{"type": "text", "text": "加了 /orders/export.csv，用流式写出，10 万行 3 秒。"}],
-                             usage={"inputTokens": 2100, "outputTokens": 900, "cacheReadTokens": 18000, "cacheWriteTokens": 0, "reasoningTokens": 300, "totalTokens": 21300})
-                fx.add("session/title", {"title": title}); fx.add("turn/end", {"reason": {"kind": "completed"}})
-            else:
-                fx.add("session/title", {"title": title})
-            base = fx.header["createdAt"] - fx.ev[0]["time"] if j == 0 else 0
-            for e in fx.ev:
-                e["time"] += base
-            f = fx.write(DH / "sessions")
-            t = (NOW - timedelta(days=days)).timestamp() + 3600
-            os.utime(f, (t, t))
-    except ImportError:
-        pass
-    if os.environ.get("CCSS_DEMO_CURSOR"):          # Cursor（只在演示 / 截图时加）：编辑器两个对话（一个带子代理）+ 一个 agent 记录
-        import cursor_fixture as CF
-        CUD, CH = T / "cfg" / "Cursor" / "User", H / ".cursor"
-        w1, w2 = CF.ws_storage(CUD, "/work/web"), CF.ws_storage(CUD, "/work/api")
-        ms = lambda days: int((NOW - timedelta(days=days)).timestamp() * 1000)
-        c1 = CF.rich(CUD, "/work/web", w1, marker="演示：")
-        c1.t0 = c1.t = ms(2); c1.bubbles.clear()
-        c1.user("首页白屏了，帮我看看", images=1); c1.thinking("先看路由和入口组件")
-        c1.tool("read_file_v2", {"targetFile": "src/App.tsx"}, {"contents": "export default function App(){ return <Home user={u}/> }"})
-        c1.tool("run_terminal_command_v2", {"command": "npm test"}, {"output": "1 failing: TypeError: u is undefined"}, status="error", error="exit 1")
-        c1.tool("edit_file_v2", {"relativeWorkspacePath": "src/App.tsx"}, {"diff": "- <Home user={u}/>\n+ {u && <Home user={u}/>}"})
-        c1.say("找到了：App 里 user 没判空。加了判断，npm test 全过。"); c1.write(CUD)
-        sub = CF.Composer(name="找出所有用到 user 的组件", cwd="/work/web", wid=w1, t0=ms(2) + 5000, mode="agent", parent=c1.cid)
-        sub.user("找出所有用到 user 的组件"); sub.tool("ripgrep_raw_search", {"pattern": "user\\."}, {"matches": 7}); sub.say("7 处，都在 src/pages 下。"); sub.write(CUD)
-        c2 = CF.Composer(name="给 /orders 加分页", cwd="/work/api", wid=w2, t0=ms(5), mode="chat", model="gpt-5")
-        c2.user("给 /orders 加分页，默认 20 条"); c2.say("用 limit/offset，默认 limit=20、上限 100；返回 total。代码如下：\n```ts\nconst limit = Math.min(+q.limit || 20, 100)\n```"); c2.write(CUD)
-        CF.transcript(CH, "work-shop", "a" + U()[1:], [("user", "订单导出 CSV 太慢"), ("assistant", ("tool", "Read", {"path": "export.ts"})), ("assistant", "改成流式写出，10 万行 3 秒。")])
-    if os.environ.get("CCSS_DEMO_OC"):              # OpenCode / ZCode（只在演示 / 截图时加）：用测试夹具的真实表结构，换成演示用的文字
-        import sqlite3
-        import oc_fixture as OF
-        ms = lambda days: int((NOW - timedelta(days=days)).timestamp() * 1000)
-        ocd = H / ".local" / "share" / "opencode"
-        OF.opencode(ocd, "/work/shop", t0=ms(1))
-        OF.zcode(H / ".zcode", "/work/web", t0=ms(3))
-        R = [("OC1-MARK ", ""), ("OC1-THINK ", ""), (" OC1-TOOL-OUT", ""), ("OC1-ANSWER ", ""), ("OC2-MARK ", ""), ("OC2-THINK", "看下 utils 有哪些函数"),
-             (" OC2-TOOL-OUT", ""), ("OC2-ANSWER ", ""), ("ZC-MARK ", ""), ("ZC-THINK", "先找按钮的事件绑定"), (" ZC-TOOL-OUT", ""), ("ZC-ANSWER ", ""),
-             ("ZC-REMINDER", "todo"), ("ZC-NOTIFY", "done")]
-        for f, tabs in ((ocd / "opencode.db", ("message", "part", "session_message")), (H / ".zcode" / "cli" / "db" / "db.sqlite", ("message", "part"))):
-            c = sqlite3.connect(str(f))
-            for t in tabs:
-                for a, b in R:
-                    c.execute(f"update {t} set data = replace(data, ?, ?)", (a, b))
-            for a, b in (("OC1 修复构建", "修复 npm run build 报错"), ("OC2 写单测", "给 utils 写单元测试"), ("ZC 修登录", "登录按钮点了没反应"), ("原标题", "整理路由")):
-                c.execute("update " + ("session_v2" if "OC2" in a else "session") + " set title = ? where title = ?", (b, a)) if (f.name != "db.sqlite") == a.startswith("OC") else None
-            c.commit()
-            c.close()
-        t = sqlite3.connect(str(H / ".zcode" / "v2" / "tasks-index.sqlite"))
-        t.execute("update tasks set title = '登录按钮点了没反应' where title = 'ZC 修登录'")
-        t.execute("update tasks set title = '整理路由（我改的名）' where title = '用户改的名字'")
-        t.commit()
-        t.close()
-    if os.environ.get("CCSS_DEMO_AG"):          # Antigravity（演示 / 截图）：transcript + 真实 token 字段
-        import json as _j
-        g = T / "gemini" / "antigravity-ide"
-        sid = "ag-demo-pay"
-        logs = g / "brain" / sid / ".system_generated" / "logs"
-        logs.mkdir(parents=True)
-        (g / "brain" / sid / "task.md").write_text("# 重构支付模块\n", encoding="utf-8")
-        t0 = NOW - timedelta(hours=6)
-        turns = [
-            {"step_index": 0, "type": "USER_INPUT", "content": "changed setting `Model Selection` from None to Gemini 3.5 Flash (High).", "created_at": iso(t0)},
-            {"step_index": 1, "type": "USER_INPUT", "content": "<USER_REQUEST>\n帮我重构支付模块，先列计划\n</USER_REQUEST>", "created_at": iso(t0 + timedelta(minutes=1))},
-            {"step_index": 2, "type": "PLANNER_RESPONSE", "status": "DONE", "content": "好的，我先扫一遍相关文件，再给出拆分步骤。", "thinking": "先找 payment 目录",
-             "input_tokens": 4200, "output_tokens": 180, "cache_read_tokens": 800, "created_at": iso(t0 + timedelta(minutes=2)),
-             "tool_calls": [{"name": "view_file", "args": {"path": "/work/shop/payment.py"}}]},
-            {"step_index": 3, "type": "VIEW_FILE", "content": "Created At: t\nCompleted At: t\ndef charge():\n    pass\n", "created_at": iso(t0 + timedelta(minutes=3))},
-            {"step_index": 4, "type": "USER_INPUT", "content": "<USER_REQUEST>\n按计划改，并补测试\n</USER_REQUEST>", "created_at": iso(t0 + timedelta(minutes=20))},
-            {"step_index": 5, "type": "PLANNER_RESPONSE", "status": "DONE", "content": "已拆出 PaymentService，并加上单测。", "input_tokens": 9100, "output_tokens": 640, "cache_read_tokens": 3500, "created_at": iso(t0 + timedelta(minutes=25))},
-        ]
-        (logs / "transcript_full.jsonl").write_text("\n".join(_j.dumps(x, ensure_ascii=False) for x in turns) + "\n", encoding="utf-8")
-
-
     return {"A1": A1, "A2": A2, "A3": A3, "sessions": sessions}
 
 

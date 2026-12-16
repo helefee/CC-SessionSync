@@ -37,12 +37,12 @@ const CTX = {font: "", measureText: s => ({width: String(s).length * 7})};
 TF_DATA = {"calls": [{"inp": 3 + i % 7, "cr": 1000 * i + 17, "cw": (i * 37) % 900, "out": 50 + (i * 13) % 400, "reasoning": (i * 7) % 50, "tot": 0, "cost": None,
                       "ntools": i % 3, "turn": i // 10, "model": "claude-sonnet-4-5"} for i in range(60)]}
 rnd = random.Random(7)
-apps, models = ["claude-code", "codex", "dsh"], ["claude-opus-4-1", "gpt-5-codex", "deepseek-chat", "\x00other"]
+apps, models = ["claude-code", "claude-desktop"], ["claude-opus-4-1", "gpt-5-codex", "deepseek-chat", "\x00other"]
 B = []
 for i in range(48):
     cells = []
     if i % 5 != 3:                                     # 有几个桶完全没用量
-        for a in range(3):
+        for a in range(len(apps)):
             for m in range(4):
                 if rnd.random() < .45:
                     out = rnd.randint(0, 40000); cells.append([a, m, rnd.randint(1, 30), rnd.randint(0, 90000), rnd.randint(0, 3000000), rnd.randint(0, 200000), out, rnd.randint(0, out), 0, 0])

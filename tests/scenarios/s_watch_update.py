@@ -24,7 +24,7 @@ ok(not list((T / "ss").glob("settings.json.*")), "atomic write leaves no temp fi
 
 # 账号切换
 ok(watch.tick(1000) == [] and watch.status()["claude-cli"]["label"] == "z***@example.com", "first tick only records (masked)")
-ok(watch.status()["codex"]["label"].startswith("l***@example.com"), "codex account masked")
+ok("codex" not in watch.status(), "only Claude accounts are watched")
 def switch_cli(email):
     p = H / ".claude.json"; j = json.loads(p.read_text()); j["oauthAccount"] = {"accountUuid": str(uuid.uuid5(uuid.NAMESPACE_DNS, email)), "organizationUuid": str(uuid.uuid5(uuid.NAMESPACE_URL, email)), "emailAddress": email}
     p.write_text(json.dumps(j)); t = time.time() + switch_cli.n; switch_cli.n += 3; os.utime(p, (t, t))
@@ -38,12 +38,8 @@ ok(ev[0]["title"] == "检测到 Claude Code 命令行 账号已切换", "event t
 switch_cli("tmp.user@example.com"); watch.tick(1030)
 switch_cli("wang.fang@example.com"); r = watch.tick(1045)
 ok(r == [] and not watch._cand, "flip away and back before it settles → no event")
-a = json.loads((H / ".codex/auth.json").read_text()); a["tokens"]["account_id"] = "acct-new"; a["tokens"]["id_token"] = demo_env.jwt({"email": "zhao.lei@example.com"})
-(H / ".codex/auth.json").write_text(json.dumps(a)); t = time.time() + 50; os.utime(H / ".codex/auth.json", (t, t))
-watch.tick(1050); ev = watch.tick(1060)
-ok(len(ev) == 1 and ev[0]["open"]["page"] == "sessions" and "z***@example.com" in ev[0]["text"], "Codex account switch → event opens sessions (convert removed)")
 dump = json.dumps(events.recent(100), ensure_ascii=False) + json.dumps(watch.status(), ensure_ascii=False)
-ok("FAKE-NOT-A-TOKEN" not in dump and "zhang.wei" not in dump and "wang.fang" not in dump and "id_token" not in dump, "no tokens / full emails in events or status")
+ok("zhang.wei" not in dump and "wang.fang" not in dump, "no full emails in events or status")
 ts = ui.tray_state(-1); ok(ts["attention"] and any(e["kind"] == "account" for e in ts["events"]), "tray_state flags attention after a switch")
 seq = ts["seq"]; ok(ui.tray_state(seq)["events"] == [], "tray_state(since) only returns new events")
 

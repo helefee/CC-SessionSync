@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""会话管理：Claude Code（含桌面端登记）和 Codex 的会话列在一张表里；看记录、改名、在终端里继续、归档、删除、还原、导出；
+"""会话管理：Claude Code 的会话（含桌面端登记）列在一张表里；看记录、改名、在终端里继续、归档、删除、还原、导出；
 另外把会话记录备份进自己的 SQLite（~/.cc-sessionsync/sessions.sqlite）。
 
 列表 / 预览 / 导出只读。改东西的操作（改名、归档、删除、还原、从备份恢复）：
 - 都是用户在界面上点了才做；每次一本账（~/.cc-sessionsync/session-ops/<时间>/ledger.json），能撤回；
 - 删除：先备份进 SQLite，再把记录文件（和桌面端登记）挪进回收站 ~/.cc-sessionsync/trash/<批次>/，从不直接删；
   清空回收站要再确认一次（purge 带 confirm="DELETE"）；
-- 改桌面端数据（Claude 的 local_*.json 登记、Codex 的 state_*.sqlite）走 apps.run_or_defer：桌面端开着就排队等它退出；
-- 还原 / 恢复：原位置空着才放回原处，否则另存一份新的（Claude 换一个新会话号，不覆盖任何东西）。
+- 改桌面端数据（local_*.json 登记）走 apps.run_or_defer：桌面端开着就排队等它退出；
+- 还原 / 恢复：原位置空着才放回原处，否则另存一份新的（换一个新会话号，不覆盖任何东西）。
 
 列表和归档 / 回收站从 CC Msg 的 session_mgr.py 移植；备份库、改名、账本 / 撤回、导出 jsonl 是新写的。
 """
@@ -23,7 +23,7 @@ import threading
 import time
 import uuid
 import zlib
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from . import listcache, paths
@@ -33,18 +33,13 @@ OPS = paths.HOME / "session-ops"
 EXPORTS = paths.HOME / "exports"
 DB_PATH = paths.HOME / "sessions.sqlite"
 HEAD = 256 * 1024
-SKIP_USER = ("# AGENTS.md instructions", "<environment_context", "<app-context", "<user_instructions", "<INSTRUCTIONS",
-             "<permissions", "<user_shell_command", "<turn_aborted", "<command-name>", "<local-command", "<system-reminder",
+SKIP_USER = ("<command-name>", "<local-command", "<system-reminder",
              "Caveat: The messages below", "This session is being continued from a previous conversation")
 _db_lock = threading.Lock()
 
 
 def claude_home() -> Path:
     return paths.CLAUDE_HOME
-
-
-def codex_home() -> Path:
-    return paths.CODEX_HOME
 
 
 def _q(s: str) -> str:
@@ -89,30 +84,6 @@ def parse_claude(d: dict) -> list[dict]:
     return out
 
 
-def parse_codex(d: dict) -> list[dict]:
-    if d.get("type") != "response_item":
-        return []
-    p = d.get("payload") or {}
-    ts = _ts(d.get("timestamp"))
-    if p.get("type") == "message" and p.get("role") in ("user", "assistant"):
-        text = "\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict) and c.get("text"))
-        if not text or (p["role"] == "user" and any(text.lstrip().startswith(x) for x in SKIP_USER)):
-            return []
-        return [{"role": p["role"], "text": text, "ts": ts}]
-    if p.get("type") in ("function_call", "custom_tool_call", "local_shell_call"):
-        a = p.get("arguments") or p.get("input") or ""
-        if isinstance(a, str):
-            try:
-                j = json.loads(a)
-                a = (j.get("cmd") or j.get("command") or json.dumps(j, ensure_ascii=False)) if isinstance(j, dict) else a
-            except Exception:
-                pass
-        if isinstance(a, list):
-            a = " ".join(map(str, a))
-        return [{"role": "tool", "text": f"{p.get('name') or 'shell'}  {str(a)[:160]}", "ts": ts}]
-    return []
-
-
 def _ts(s) -> float:
     if not s:
         return 0.0
@@ -122,49 +93,33 @@ def _ts(s) -> float:
         return 0.0
 
 
-def _first_user(f: Path, agent: str) -> tuple[str, str | None, str | None]:
+def _first_user(f: Path) -> tuple[str, str | None, str | None]:
     """（第一句人话, 工作目录, 自定义标题）。按 (路径, 修改时间) 缓存。"""
     try:
         st = f.stat()
     except OSError:
         return "", None, None
     sig = (st.st_mtime, st.st_size)
-    c = listcache.head_get("first:" + agent, str(f), sig)          # 0.4.0：缓存在磁盘上，重开程序时没改过的文件不用再读
+    c = listcache.head_get("first:claude", str(f), sig)          # 0.4.0：缓存在磁盘上，重开程序时没改过的文件不用再读
     if c:
         return c[0], c[1], c[2]
     text, cwd, title = "", None, None
-    if agent == "dsh":
-        try:
-            from . import dsh
-            L = dsh.load(f)
-            cwd = L["header"].get("cwd")
-            title = next((e["data"].get("title") for e in reversed(L["events"]) if e.get("type") == "session/title"
-                          and (e.get("data") or {}).get("title")), None)
-            text = next((" ".join(x["text"].split())[:200] for x in dsh.entries(L["events"]) if x["role"] == "user"), "")
-        except Exception:
-            pass
-        listcache.head_put("first:" + agent, str(f), sig, [text, cwd, title])
-        return text, cwd, title
     try:
         with open(f, "rb") as fh:
             data = fh.read(HEAD)
-        parse = parse_claude if agent == "claude" else parse_codex
         for line in data.splitlines():
             try:
                 d = json.loads(line)
             except Exception:
                 continue
-            if agent == "claude":
-                cwd = cwd or d.get("cwd")
-                if d.get("type") == "custom-title":
-                    title = d.get("customTitle") or title
-            elif d.get("type") == "session_meta":
-                cwd = (d.get("payload") or {}).get("cwd")
+            cwd = cwd or d.get("cwd")
+            if d.get("type") == "custom-title":
+                title = d.get("customTitle") or title
             if not text:
-                u = next((e["text"] for e in parse(d) if e["role"] == "user"), None)
+                u = next((e["text"] for e in parse_claude(d) if e["role"] == "user"), None)
                 if u:
                     text = " ".join(u.split())[:200]
-        if agent == "claude" and f.stat().st_size > HEAD:       # 改名记录可能在尾巴上
+        if f.stat().st_size > HEAD:       # 改名记录可能在尾巴上
             with open(f, "rb") as fh:
                 fh.seek(max(0, f.stat().st_size - 64 * 1024))
                 for line in fh.read().splitlines():
@@ -175,7 +130,7 @@ def _first_user(f: Path, agent: str) -> tuple[str, str | None, str | None]:
                             pass
     except Exception:
         pass
-    listcache.head_put("first:" + agent, str(f), sig, [text, cwd, title])
+    listcache.head_put("first:claude", str(f), sig, [text, cwd, title])
     return text, cwd, title
 
 
@@ -217,81 +172,21 @@ def claude_file(sid: str) -> Path | None:
 
 
 def agent_file(agent: str, sid: str) -> Path | None:
-    """会话记录文件：Claude Code（~/.claude/projects）、Codex（rollout）、DeepSeek Harness（session.v4.jsonl[.zstd]）。"""
-    if agent == "claude":
-        return claude_file(sid)
-    if agent == "dsh":
-        from . import dsh
-        return dsh.find_file(sid)
-    if agent == "cursor":                        # Cursor：本程序的镜像，不是对方自己的文件
-        from . import cursor
-        return cursor.find_file(sid)
-    if agent == "antigravity":
-        from . import antigravity as AG
-        return AG.find_file(sid)
-    if agent in ("opencode", "zcode"):          # OpenCode / ZCode：本程序的镜像（~/.cc-sessionsync/mirror/<应用>）
-        from . import ocstore
-        return ocstore.find_file(agent, sid)
-    return codex_file(sid)
+    """会话记录文件（~/.claude/projects）。只有 Claude Code；别的 agent 名一律当找不到。"""
+    return claude_file(sid) if agent == "claude" else None
 
 
-def parse_bytes(agent: str, data: bytes) -> list[dict]:
+def parse_bytes(data: bytes) -> list[dict]:
     """整份记录 → [{role, text, ts}]（只为显示）。"""
-    if agent == "dsh":
-        from . import dsh
-        return dsh.entries_from_bytes(data)
-    if agent == "cursor":
-        from . import cursor
-        return cursor.entries_from_bytes(data)
-    if agent == "antigravity":
-        from . import ir
-        return ir.entries_from_bytes(data)
-    if agent in ("opencode", "zcode"):
-        from . import ir
-        return ir.entries_from_bytes(data)
-    parse = parse_claude if agent == "claude" else parse_codex
     out = []
     for line in data.splitlines():
         if not line.strip():
             continue
         try:
-            out += parse(json.loads(line))
+            out += parse_claude(json.loads(line))
         except Exception:
             continue
     return out
-
-
-
-def antigravity_sessions(names: dict | None = None) -> list[dict]:
-    """Antigravity：本程序的镜像（~/.cc-sessionsync/antigravity-mirror）。"""
-    from . import antigravity as AG
-    try:
-        return AG.sessions(names)
-    except Exception:
-        return []
-
-def cursor_sessions(names: dict | None = None) -> list[dict]:
-    try:
-        from . import cursor
-        return cursor.sessions(names if names is not None else _aliases())
-    except Exception:
-        return []
-
-
-def oc_sessions(agent: str, names: dict | None = None) -> list[dict]:
-    try:
-        from . import ocstore
-        return ocstore.sessions(agent, names if names is not None else _aliases())
-    except Exception:
-        return []
-
-
-def dsh_sessions(names: dict | None = None) -> list[dict]:
-    try:
-        from . import dsh
-        return dsh.sessions(names if names is not None else _aliases())
-    except Exception:
-        return []
 
 
 def claude_sessions(names: dict | None = None) -> list[dict]:
@@ -311,7 +206,7 @@ def claude_sessions(names: dict | None = None) -> list[dict]:
         mine = next((r for r in regs if r["key"] == cur), None)
         best = mine or max(regs, key=lambda r: r["data"].get("lastActivityAt", 0), default=None)
         d = best["data"] if best else {}
-        first, cwd, ctitle = _first_user(f, "claude")
+        first, cwd, ctitle = _first_user(f)
         st = f.stat()
         if mine:
             why = "已归档" if d.get("_archived") else None
@@ -326,7 +221,7 @@ def claude_sessions(names: dict | None = None) -> list[dict]:
                     "last": max(d.get("lastActivityAt", 0) / 1000, st.st_mtime), "size": st.st_size,
                     "archived": bool(d.get("_archived")), "registered": bool(regs),
                     "accounts": sorted({_acct_tag(r["key"]) for r in regs}), "visible": bool(mine) and not d.get("_archived"),
-                    "why": why, "file": str(f), "imported": (ctitle or "").startswith("（Codex）"),
+                    "why": why, "file": str(f),
                     "resume": (f"cd {_q(cwd)} && " if cwd else "") + f"claude --resume {sid}"})
         _set_parent(out[-1], regs, mine, rid)
     for sid, regs in reg.items():          # 登记了但记录文件已经不在
@@ -344,8 +239,7 @@ def claude_sessions(names: dict | None = None) -> list[dict]:
 # ---------- 0.4.9：主会话 / 子会话（列表里按隶属关系缩进显示）----------
 # Claude 桌面端：登记里 spawnedFrom.sessionId 指父会话的登记号（local_…，就是登记文件名）；
 # 保险起见也认不带 local_ 的写法和直接写 cliSessionId 的。列表里的会话按 cliSessionId 认，所以要换算一下。
-# Codex：子线程 rollout 第一行 session_meta.payload.source 里写着 parent_thread_id。
-# 结果：item["parent"] = "<agent>:<父会话 id>"、item["rel"] = side / task / spawned / thread。父会话找不到的：parent_missing。
+# 结果：item["parent"] = "<agent>:<父会话 id>"、item["rel"] = side / task / spawned。父会话找不到的：parent_missing。
 
 def _reg_ids(reg: dict) -> dict:
     """登记号（local_… / 去掉 local_ 的）/ cliSessionId → 列表里用的会话 id。cliSessionId 优先。"""
@@ -377,183 +271,10 @@ def _set_parent(x: dict, regs: list, mine: dict | None, rid: dict) -> None:
         return
 
 
-# ---------- Codex ----------
-
-def state_db() -> Path | None:
-    c = []
-    for f in codex_home().glob("state_*.sqlite"):
-        try:
-            c.append((int(f.stem.split("_")[1]), f))
-        except Exception:
-            pass
-    return max(c)[1] if c else None
-
-
-def _ro(db: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=10)
-
-
-def _cols(conn, table="threads") -> set[str]:
-    return {r[1] for r in conn.execute(f"pragma table_info({table})")}
-
-
-def rollouts():
-    for base in (codex_home() / "sessions", codex_home() / "archived_sessions"):
-        if base.exists():
-            yield from base.rglob("rollout-*.jsonl")
-
-
-META_KEYS = ("id", "cwd", "model_provider", "originator", "timestamp", "cli_version", "thread_source", "source")
-
-
-def _codex_meta(f: Path) -> dict:
-    """rollout 第一行的 session_meta（只留列表用得到的几样；按修改时间 / 大小缓存在磁盘上，0.4.0）。"""
-    try:
-        st = f.stat()
-    except OSError:
-        return {}
-    sig = (st.st_mtime, st.st_size)
-    c = listcache.head_get("codexmeta2", str(f), sig)
-    if c is not None:
-        return c
-    try:
-        with open(f, "rb") as fh:
-            m = json.loads(fh.readline())
-        p = (m.get("payload") or {}) if m.get("type") == "session_meta" else {}
-    except Exception:
-        p = {}
-    par = _codex_parent(p)
-    p = {k: p[k] for k in META_KEYS if k in p and isinstance(p[k], (str, int, float, bool))}
-    if par:
-        p["parent_thread_id"] = par
-    listcache.head_put("codexmeta2", str(f), sig, p)
-    return p
-
-
-def _codex_parent(m: dict) -> str | None:
-    """session_meta.payload（或 state 库里 source 列）里的父线程号。"""
-    src = m.get("source") if isinstance(m, dict) else None
-    if isinstance(src, str) and src[:1] in "{[":
-        try:
-            src = json.loads(src)
-        except Exception:
-            return None
-    seen = 0
-
-    def walk(x):
-        nonlocal seen
-        seen += 1
-        if seen > 200:
-            return None
-        if isinstance(x, dict):
-            for k, v in x.items():
-                if k in ("parent_thread_id", "parentThreadId", "parent_id") and isinstance(v, str) and v:
-                    return v
-                r = walk(v)
-                if r:
-                    return r
-        elif isinstance(x, list):
-            for v in x:
-                r = walk(v)
-                if r:
-                    return r
-        return None
-    return walk(src) if isinstance(src, (dict, list)) else None
-
-
-def codex_titles() -> dict:
-    out = {}
-    try:
-        for line in (codex_home() / "session_index.jsonl").read_text(encoding="utf-8").splitlines():
-            try:
-                d = json.loads(line)
-                if d.get("id"):
-                    out[d["id"]] = d.get("thread_name") or ""
-            except Exception:
-                pass
-    except OSError:
-        pass
-    return out
-
-
-def codex_file(tid: str) -> Path | None:
-    if not re.fullmatch(r"[A-Za-z0-9-]{6,80}", tid or ""):
-        return None
-    db = state_db()
-    if db:
-        try:
-            c = _ro(db)
-            r = c.execute("select rollout_path from threads where id=?", (tid,)).fetchone()
-            c.close()
-            if r and r[0] and Path(r[0]).exists():
-                return Path(r[0])
-        except Exception:
-            pass
-    return next((f for f in rollouts() if f.stem.endswith(tid)), None)
-
-
-def codex_sessions(names: dict | None = None) -> list[dict]:
-    names = names if names is not None else _aliases()
-    idx = codex_titles()
-    rows: dict[str, dict] = {}
-    db = state_db()
-    if db:
-        try:
-            conn = _ro(db)
-            cols = _cols(conn)
-            want = [c for c in ("id", "title", "cwd", "updated_at", "archived", "model_provider", "rollout_path",
-                                "first_user_message", "thread_source", "name", "source") if c in cols]
-            for r in conn.execute(f"select {', '.join(want)} from threads"):
-                r = dict(zip(want, r))
-                rows[r["id"]] = r
-            conn.close()
-        except Exception:
-            rows = {}
-    for f in rollouts():                        # 库里没有的（老版本 / 库坏了）按文件补上
-        tid = f.stem[-36:]
-        if tid in rows:
-            continue
-        m = _codex_meta(f)
-        tid = m.get("id") or tid
-        if tid in rows:
-            continue
-        rows[tid] = {"id": tid, "cwd": m.get("cwd"), "updated_at": f.stat().st_mtime, "archived": "archived_sessions" in f.parts,
-                     "model_provider": m.get("model_provider"), "rollout_path": str(f), "thread_source": m.get("originator")}
-    out = []
-    for tid, r in rows.items():
-        f = Path(r["rollout_path"]) if r.get("rollout_path") else None
-        exists = bool(f and f.exists())
-        first = " ".join((r.get("first_user_message") or "").split())[:200]
-        if exists and not first:
-            first = _first_user(f, "codex")[0]
-        al = names.get(f"codex:{tid}")
-        tool_title = idx.get(tid) or r.get("name") or r.get("title")
-        out.append({"agent": "codex", "id": tid, "title": al or tool_title or first or "（无标题）", "alias": al, "tool_title": tool_title,
-                    "first": first, "cwd": r.get("cwd"), "last": float(r.get("updated_at") or 0),
-                    "size": f.stat().st_size if exists else 0, "archived": bool(r.get("archived")), "registered": bool(db),
-                    "provider": r.get("model_provider"), "visible": exists and not r.get("archived"),
-                    "why": None if exists else ORPHAN_WHY, "file": str(f) if exists else None, "orphan": not exists,
-                    "resume": (f"cd {_q(r['cwd'])} && " if r.get("cwd") else "") + f"codex resume {tid}"})
-        par = _codex_parent(r) or (_codex_meta(f).get("parent_thread_id") if exists else None)
-        if par and par != tid:
-            out[-1]["rel"] = "thread"
-            if par in rows:
-                out[-1]["parent"] = "codex:" + par
-            else:
-                out[-1]["parent_missing"] = True
-    return out
-
-
 def list_all(agent: str | None = None) -> dict:
     t0 = time.time()
     names = _aliases()
-    items = (claude_sessions(names) if agent in (None, "", "claude") else []) + \
-            (codex_sessions(names) if agent in (None, "", "codex") else []) + \
-            (dsh_sessions(names) if agent in (None, "", "dsh") else []) + \
-            (cursor_sessions(names) if agent in (None, "", "cursor") else []) + \
-            (oc_sessions("opencode", names) if agent in (None, "", "opencode") else []) + \
-            (oc_sessions("zcode", names) if agent in (None, "", "zcode") else []) + \
-            (antigravity_sessions(names) if agent in (None, "", "antigravity") else [])
+    items = claude_sessions(names) if agent in (None, "", "claude") else []
     items.sort(key=lambda x: -(x["last"] or 0))
     bk = backup_index()
     for x in items:
@@ -684,12 +405,6 @@ def release_idle(idle_s: float | None = None) -> bool:
             done = True
     if listcache.release_if_idle(idle_s):
         done = True
-    try:
-        from . import dsh
-        if done:
-            dsh._CACHE.clear()
-    except Exception:
-        pass
     if done:
         import gc
         gc.collect()
@@ -709,9 +424,8 @@ def account_groups(items: list[dict]) -> list[dict]:
     """这台电脑上找得到的所有账号（左侧「按账号」分组用），并给每个会话标上 gacct（分到哪个账号下）：
     - Claude：每个桌面端会话列表目录（%APPDATA% 和商店版虚拟化目录都看）下的「账号 / 组织」文件夹、命令行登的号；
       会话归到登记了它的账号（优先当前账号），没登记的（只在命令行）归到「未知账号」。
-    - Codex：按供应商分（Codex 的记录里不写账号）；当前登录的号标在它用的供应商上。
     只给打码的邮箱和 rid，完整的要点眼睛走 /api/accounts/reveal。"""
-    from . import claude_sync, watch
+    from . import claude_sync
     from .watch import mask_email
     names = {}
     try:
@@ -780,72 +494,17 @@ def account_groups(items: list[dict]) -> list[dict]:
                        "n": 0, "hint": "Claude 桌面端 API 模式（API key / 第三方供应商）的会话列表：换供应商不分开，所有供应商共用这一个"}
     except Exception:
         pass
-    try:
-        cx = watch._read_codex() or {}
-    except Exception:
-        cx = {}
     for x in items:
-        if x["agent"] == "claude":
-            accs = x.get("accounts") or []
-            k = next((a for a in accs if cur_d and cur_d.startswith(a)), None) or next((a for a in accs if a != "3p"), None) \
-                or ("3p" if "3p" in accs and "3p" in g else None) or alt.get(x["id"])
-            x["gacct"] = k or "unknown"
-            if k == "3p":
-                g["3p"]["n"] += 1
-            elif k:
-                claude_g(k)["n"] += 1
-        elif x["agent"] == "cursor":             # Cursor：按工作区 / 项目分（Cursor 的对话不分账号）
-            w = x.get("cwd") or x.get("project") or ""
-            k = "cursor:" + (w or "-")
-            if k not in g:
-                base = re.split(r"[\\/]", w.rstrip("\\/"))[-1] if w else ""
-                g[k] = {"key": k, "kind": "cursor", "rid": "", "provider": None, "cwd": x.get("cwd"),
-                        "masked": "Cursor · " + (base or "没有工作区"), "tags": [], "current": False, "folders": [], "n": 0,
-                        "hint": "Cursor 的对话（编辑器 / agent 记录 / cursor-agent 命令行），按工作区分" + (f"：{w}" if w else "")}
-            g[k]["n"] += 1
-            x["gacct"] = k
-        elif x["agent"] == "antigravity":
-            k = "ag:" + (x.get("cwd") or x.get("source") or "antigravity")
-            if k not in g:
-                g[k] = {"key": k, "kind": "antigravity", "rid": "", "provider": None, "cwd": x.get("cwd"),
-                        "masked": x.get("source_name") or "Antigravity", "tags": [], "current": False, "folders": [], "n": 0,
-                        "hint": "Antigravity 会话（只读）"}
-            g[k]["n"] += 1
-            x["gacct"] = k
-        elif x["agent"] in ("opencode", "zcode"):   # OpenCode / ZCode：按项目（工作目录）分，记录里没有账号
-            w = x.get("cwd") or ""
-            k = x["agent"] + ":" + (w or "-")
-            app = "OpenCode" if x["agent"] == "opencode" else "ZCode"
-            if k not in g:
-                base = re.split(r"[\\/]", w.rstrip("\\/"))[-1] if w else ""
-                g[k] = {"key": k, "kind": x["agent"], "rid": "", "provider": None, "cwd": w or None,
-                        "masked": f"{app} · " + (base or "没有项目"), "tags": [], "current": False, "folders": [], "n": 0,
-                        "hint": f"{app} 的会话，按项目分" + (f"：{w}" if w else "")}
-            g[k]["n"] += 1
-            x["gacct"] = k
-        elif x["agent"] == "dsh":                # DeepSeek Harness：按供应商分（记录里只有 provider id，没有账号）
-            prov = x.get("provider") or ("" if not x.get("imported") else "imported")
-            k = "dsh:" + (prov or "-")
-            if k not in g:
-                g[k] = {"key": k, "kind": "dsh", "rid": "", "provider": prov or None,
-                        "masked": "DeepSeek Harness" + (" · 从 Claude Code 导入" if prov == "imported" else f" · {prov}" if prov else ""),
-                        "tags": [], "current": False,
-                        "folders": [], "n": 0, "hint": "DeepSeek Harness 的会话（~/.dsh/sessions），按记录里的供应商分"}
-            g[k]["n"] += 1
-            x["gacct"] = k
-        else:
-            prov = x.get("provider") or "openai"
-            k = "codex:" + prov
-            if k not in g:
-                lab = cx.get("label") or ""
-                mine = lab.endswith(" · " + prov)
-                g[k] = {"key": k, "kind": "codex", "rid": cx.get("rid", "") if mine else "", "provider": prov,
-                        "masked": (lab.rsplit(" · ", 1)[0] if mine else "") or f"供应商 {prov}", "tags": ["Codex 当前"] if mine else [],
-                        "current": mine, "folders": [], "n": 0}
-            g[k]["n"] += 1
-            x["gacct"] = k
+        accs = x.get("accounts") or []
+        k = next((a for a in accs if cur_d and cur_d.startswith(a)), None) or next((a for a in accs if a != "3p"), None) \
+            or ("3p" if "3p" in accs and "3p" in g else None) or alt.get(x["id"])
+        x["gacct"] = k or "unknown"
+        if k == "3p":
+            g["3p"]["n"] += 1
+        elif k:
+            claude_g(k)["n"] += 1
     unk = sum(1 for x in items if x.get("gacct") == "unknown")
-    out = sorted(g.values(), key=lambda v: ({"claude": 0, "api": 1, "codex": 2}.get(v["kind"], 3), not v["current"], -v["n"]))
+    out = sorted(g.values(), key=lambda v: ({"claude": 0, "api": 1}.get(v["kind"], 2), not v["current"], -v["n"]))
     if unk:
         out.append({"key": "unknown", "kind": "unknown", "rid": "", "masked": "未知账号", "tags": [], "current": False,
                     "folders": [], "n": unk, "hint": "只在命令行用过、没在任何桌面端账号里登记的会话"})
@@ -873,36 +532,21 @@ def _account_labels(prefixes: list[str]) -> dict:
 
 
 def find(agent: str, sid: str) -> dict | None:
-    rows = claude_sessions() if agent == "claude" else dsh_sessions() if agent == "dsh" else cursor_sessions() if agent == "cursor" \
-        else oc_sessions(agent) if agent in ("opencode", "zcode") else antigravity_sessions() if agent == "antigravity" else codex_sessions()
-    return next((x for x in rows if x["id"] == sid), None)
+    return next((x for x in claude_sessions() if x["id"] == sid), None) if agent == "claude" else None
 
 
 def read(agent: str, sid: str, limit: int = 400) -> dict:
     """只读看记录：最后 limit 条（人话 / 回复 / 工具一行）。"""
-    if agent == "dsh":
-        from . import dsh
-        return dsh.read(sid, limit)
-    if agent == "cursor":
-        from . import cursor
-        return cursor.read(sid, limit)
-    if agent == "antigravity":
-        from . import antigravity as AG
-        return AG.read(sid, limit)
-    if agent in ("opencode", "zcode"):
-        from . import ocstore
-        return ocstore.read(agent, sid, limit)
-    f = claude_file(sid) if agent == "claude" else codex_file(sid)
+    f = agent_file(agent, sid)
     if not f:
         return {"ok": False, "error": "找不到会话记录文件"}
-    parse = parse_claude if agent == "claude" else parse_codex
     from collections import deque
     es: deque = deque(maxlen=max(1, limit))             # 0.4.0：只留最后 limit 条，大会话也不占多少内存
     total = 0
     with open(f, "rb") as fh:
         for line in fh:
             try:
-                got = parse(json.loads(line))
+                got = parse_claude(json.loads(line))
             except Exception:
                 continue
             total += len(got)
@@ -915,42 +559,16 @@ def fulltext(q: str, limit_s: float = 15) -> dict:
         return {"hits": [], "partial": False}
     needle = q.strip().lower().encode("utf-8")
     t0, hits, partial = time.time(), [], False
-    files = [("claude", f) for f in (claude_home() / "projects").glob("*/*.jsonl")] + [("codex", f) for f in rollouts()]
-    try:
-        from . import dsh
-        files += [("dsh", sf["file"]) for sf in dsh.session_files() if sf["version"] == dsh.FORMAT]
-    except Exception:
-        pass
-    try:
-        from . import cursor
-        files += [("cursor", Path(r["file"])) for r in cursor.refresh()]
-        from . import antigravity as AG
-        files += [("antigravity", Path(r["file"])) for r in AG.refresh()]
-    except Exception:
-        pass
-    try:
-        from . import ocstore
-        for a in ("opencode", "zcode"):
-            files += [(a, Path(r["file"])) for r in ocstore.refresh(a)]
-    except Exception:
-        pass
-    files.sort(key=lambda x: -x[1].stat().st_mtime)
-    for agent, f in files:
+    files = sorted((claude_home() / "projects").glob("*/*.jsonl"), key=lambda x: -x.stat().st_mtime)
+    for f in files:
         if time.time() - t0 > limit_s:
             partial = True
             break
-        if agent == "dsh":                      # 压缩的：解开再找（只在人话 / 回复里找）
-            try:
-                if any(needle.decode() in e["text"].lower() for e in parse_bytes("dsh", f.read_bytes())):
-                    hits.append({"agent": "dsh", "id": dsh.load(f)["header"].get("id") or f.parent.name})
-            except Exception:
-                pass
-            continue
         try:
             with open(f, "rb") as fh:
                 while chunk := fh.read(8 * 1024 * 1024):
                     if needle in chunk.lower():
-                        hits.append({"agent": agent, "id": f.stem if agent in ("claude", "cursor", "opencode", "zcode") else (_codex_meta(f).get("id") or f.stem[-36:])})
+                        hits.append({"agent": "claude", "id": f.stem})
                         break
         except OSError:
             continue
@@ -965,13 +583,13 @@ def export(agent: str, sid: str, fmt: str = "md") -> dict:
     EXPORTS.mkdir(parents=True, exist_ok=True)
     stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
     if fmt == "jsonl":
-        out = EXPORTS / (f"{agent}-{sid[:16]}-{stamp}.jsonl" + (".zstd" if f.name.endswith(".zstd") else ""))
+        out = EXPORTS / (f"{agent}-{sid[:16]}-{stamp}.jsonl")
         shutil.copy2(f, out)
         r = {"ok": True, "path": str(out), "name": out.name, "size": out.stat().st_size, "subs": 0}
         try:                                                   # 0.4.8：子代理会话等放进旁边的 <文件名>.ccss/ 文件夹
             from . import bundle
             m = find(agent, sid) or {}
-            b = bundle.export_sidecar(agent, sid, f, out, m.get("title"), m.get("cwd"))
+            b = bundle.export_sidecar(sid, f, out, m.get("title"), m.get("cwd"))
             if b:
                 r.update(subs=b["subs"], sidecar=b["dir"], sidecar_files=b["files"])
         except Exception as e:
@@ -1033,24 +651,14 @@ def backup_index() -> dict:
 MAX_DEPTH = 30          # 增量链最长多少节，超过就存一份完整的（读的时候不用拼太多段）
 
 
-def count_msgs(agent: str, data: bytes) -> int:
-    """数一下有几条人话 / 回复（时间线上显示「n 条消息」）。"""
-    if agent == "dsh":
-        from . import dsh
-        return dsh.count_msgs(data)
-    if agent == "cursor":
-        from . import cursor
-        return cursor.count_msgs(data)
-    if agent in ("opencode", "zcode"):
-        from . import ir
-        return ir.count_msgs(data)
-    parse = parse_claude if agent == "claude" else parse_codex
+def count_msgs(data: bytes) -> int:
+    """数一下有几条人话 / 回复。"""
     n = 0
     for line in data.splitlines():
         if not line.strip():
             continue
         try:
-            n += sum(1 for e in parse(json.loads(line)) if e["role"] in ("user", "assistant"))
+            n += sum(1 for e in parse_claude(json.loads(line)) if e["role"] in ("user", "assistant"))
         except Exception:
             continue
     return n
@@ -1064,13 +672,13 @@ def _put_blob(c, data: bytes, prev: tuple | None) -> tuple[str, bool, int | None
         return sha, False, None
     base, depth, payload, msgs = None, 0, data, None
     if prev:
-        psha, psize, pmsgs, agent = prev
+        psha, psize, pmsgs = prev
         if psha and 0 < (psize or 0) < len(data) and hashlib.sha256(data[:psize]).hexdigest() == psha:
             row = c.execute("select coalesce(depth, 0) from blobs where sha=?", (psha,)).fetchone()
             if row is not None and row[0] < MAX_DEPTH:
                 base, depth, payload = psha, row[0] + 1, data[psize:]
                 if pmsgs is not None:
-                    msgs = pmsgs + count_msgs(agent, payload)
+                    msgs = pmsgs + count_msgs(payload)
     c.execute("insert into blobs(sha, size, data, base, depth) values(?,?,?,?,?)",
               (sha, len(data), zlib.compress(payload, 6), base, depth))
     return sha, True, msgs
@@ -1083,12 +691,12 @@ def _store(c, agent: str, sid: str, f: Path, why: str, data: bytes | None = None
     prev = None
     if seen:
         pm = c.execute("select msgs from snaps where sha=? and msgs is not null limit 1", (seen[0],)).fetchone()
-        prev = (seen[0], seen[1], pm[0] if pm else None, agent)
+        prev = (seen[0], seen[1], pm[0] if pm else None)
     sha, new, msgs = _put_blob(c, data, prev)
     if msgs is None:
         old = c.execute("select msgs from snaps where sha=? and msgs is not null limit 1", (sha,)).fetchone()
-        msgs = old[0] if old else count_msgs(agent, data)
-    first, cwd, title = _first_user(f, agent)
+        msgs = old[0] if old else count_msgs(data)
+    first, cwd, title = _first_user(f)
     c.execute("insert or ignore into snaps(agent, sid, path, sha, mtime, size, title, cwd, first, at, why, msgs, run) "
               "values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
               (agent, sid, str(f), sha, st.st_mtime, len(data), title, cwd, first, time.time(), why, msgs, run or time.time()))
@@ -1112,25 +720,6 @@ def backup(full: bool = False, only: list[tuple[str, str]] | None = None, why: s
                 files.append((a, s, f))
     else:
         files = [("claude", f.stem, f) for f in (claude_home() / "projects").glob("*/*.jsonl")]
-        files += [("codex", _codex_meta(f).get("id") or f.stem[-36:], f) for f in rollouts()]
-        try:
-            from . import dsh
-            files += [("dsh", sf["dir"].name, sf["file"]) for sf in dsh.session_files() if sf["version"] == dsh.FORMAT]
-        except Exception:
-            pass
-        try:
-            from . import cursor                  # 镜像先更新（只读 Cursor 的数据），再按文件备份
-            files += [("cursor", r["id"], Path(r["file"])) for r in cursor.refresh()]
-            from . import antigravity as AG
-            files += [("antigravity", r["id"], Path(r["file"])) for r in AG.refresh()]
-        except Exception:
-            pass
-        try:
-            from . import ocstore                 # OpenCode / ZCode 也一样：镜像（只读它们的库的副本）
-            for a in ("opencode", "zcode"):
-                files += [(a, r["id"], Path(r["file"])) for r in ocstore.refresh(a)]
-        except Exception:
-            pass
     n_new = n_snap = n_skip = 0
     BK["running"] = True
     try:
@@ -1263,10 +852,9 @@ def _atomic(f: Path, data: bytes) -> None:
 # ---------- 改名 ----------
 
 def rename(agent: str, sid: str, name: str, write_tool: bool = False) -> dict:
-    """改名：缺省只改本程序里的显示名（存在 sessions.sqlite，不碰 Claude / Codex 的文件）。
-    write_tool=True 时也写进工具自己的标题（格式本身就支持、可撤回）：
-      Claude：当前账号的桌面端登记 local_*.json 的 title（先备份），没登记的在记录末尾追加一条 custom-title（和 /rename 一样）；
-      Codex：session_index.jsonl 追加一条 {id, thread_name, updated_at}（Codex 自己改名也是追加，最后一条算数）+ 库里的 name/title。"""
+    """改名：缺省只改本程序里的显示名（存在 sessions.sqlite，不碰 Claude 的文件）。
+    write_tool=True 时也写进 Claude 自己的标题（格式本身就支持、可撤回）：
+      当前账号的桌面端登记 local_*.json 的 title（先备份），没登记的在记录末尾追加一条 custom-title（和 /rename 一样）。"""
     name = (name or "").strip()[:200]
     k = f"{agent}:{sid}"
     d, led = _new_op("rename", items=[{"agent": agent, "id": sid}], summary=f"改名为「{name or '（清除）'}」", write_tool=write_tool)
@@ -1283,18 +871,7 @@ def rename(agent: str, sid: str, name: str, write_tool: bool = False) -> dict:
     errors = []
     if write_tool and name:
         try:
-            if agent == "claude":
-                _rename_claude(sid, name, d, led)
-            elif agent == "dsh":
-                errors.append("DeepSeek Harness 的会话不改它自己的文件，只改了本程序里的显示名")
-            elif agent == "cursor":
-                errors.append("Cursor 的对话不改它的数据库，只改了本程序里的显示名")
-            elif agent in ("opencode", "zcode"):
-                errors.append(("OpenCode" if agent == "opencode" else "ZCode") + " 的会话不改它的数据库，只改了本程序里的显示名")
-            elif agent == "antigravity":
-                errors.append("Antigravity 的会话不改它的数据库，只改了本程序里的显示名")
-            else:
-                _rename_codex(sid, name, d, led)
+            _rename_claude(sid, name, d, led)
         except Exception as e:
             errors.append(f"{type(e).__name__}: {e}")
     led["errors"] = errors
@@ -1324,30 +901,6 @@ def _rename_claude(sid: str, name: str, d: Path, led: dict) -> None:
     led["steps"].append({"t": "append", "path": str(f), "size": size})
 
 
-def _rename_codex(sid: str, name: str, d: Path, led: dict) -> None:
-    idx = codex_home() / "session_index.jsonl"
-    size = idx.stat().st_size if idx.exists() else None
-    line = json.dumps({"id": sid, "thread_name": name, "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}, ensure_ascii=False)
-    with open(idx, "ab") as fh:
-        fh.write((line + "\n").encode("utf-8"))
-    led["steps"].append({"t": "append", "path": str(idx), "size": size})
-    db = state_db()
-    if db:
-        conn = sqlite3.connect(db, timeout=10)
-        try:
-            cols = _cols(conn)
-            r = conn.execute("select " + ", ".join(c for c in ("name", "title") if c in cols) + " from threads where id=?", (sid,)).fetchone() \
-                if {"name", "title"} & cols else None
-            if r is not None:
-                old = dict(zip([c for c in ("name", "title") if c in cols], r))
-                with conn:
-                    if "name" in cols:
-                        conn.execute("update threads set name=? where id=?", (name, sid))
-                led["steps"].append({"t": "codex-row", "db": str(db), "id": sid, "old": old})
-        finally:
-            conn.close()
-
-
 # ---------- 归档 / 删除（改桌面端数据：由 apps.run_or_defer 调） ----------
 
 def _claude_set_archived(sid: str, on: bool, d: Path, led: dict) -> int:
@@ -1373,39 +926,6 @@ def _claude_set_archived(sid: str, on: bool, d: Path, led: dict) -> int:
     return n
 
 
-def _codex_dated_dir(f: Path) -> Path:
-    m = re.match(r"rollout-(\d{4})-(\d{2})-(\d{2})T", f.name)
-    base = codex_home() / "sessions"
-    return base / m.group(1) / m.group(2) / m.group(3) if m else base
-
-
-def _codex_set_archived(conn, tid: str, on: bool, led: dict) -> int:
-    """和 Codex 自己归档一样：文件挪到 archived_sessions/（取消归档挪回 sessions/年/月/日/），库里改 archived 与路径。"""
-    f = codex_file(tid)
-    r = conn.execute("select * from threads where id=?", (tid,)).fetchone() if conn is not None else None
-    new = None
-    if f and f.exists():
-        dst = (codex_home() / "archived_sessions") if on else _codex_dated_dir(f)
-        dst.mkdir(parents=True, exist_ok=True)
-        if f.parent.resolve() != dst.resolve():
-            new = dst / f.name
-            shutil.move(str(f), new)
-            led["steps"].append({"t": "move", "from": str(f), "to": str(new)})
-    if conn is not None and r is not None:
-        cols = _cols(conn)
-        names = [c[1] for c in conn.execute("pragma table_info(threads)")]
-        old = dict(zip(names, r))
-        sets, vals = ["archived=?"], [1 if on else 0]
-        if "archived_at" in cols:
-            sets.append("archived_at=?"), vals.append(int(time.time()) if on else None)
-        if new:
-            sets.append("rollout_path=?"), vals.append(str(new))
-        with conn:
-            conn.execute(f"update threads set {', '.join(sets)} where id=?", (*vals, tid))
-        led["steps"].append({"t": "codex-row", "id": tid, "old": {k: old.get(k) for k in ("archived", "archived_at", "rollout_path") if k in old}})
-    return 1 if (new or r is not None) else 0
-
-
 def _move_to(src: Path, trash_dir: Path, moved: list) -> None:
     rel = f"{len(moved):04d}-{src.name}"
     shutil.move(str(src), trash_dir / rel)
@@ -1424,26 +944,9 @@ def _claude_delete(sid: str, trash_dir: Path) -> dict:
     return {"agent": "claude", "id": sid, "moved": moved}
 
 
-def _codex_delete(conn, tid: str, trash_dir: Path) -> dict:
-    moved: list = []
-    row = None
-    if conn is not None:
-        cur = conn.execute("select * from threads where id=?", (tid,))
-        names = [c[0] for c in cur.description]
-        r = cur.fetchone()
-        row = dict(zip(names, r)) if r else None
-    f = Path(row["rollout_path"]) if row and row.get("rollout_path") else codex_file(tid)
-    if f and f.exists():
-        _move_to(f, trash_dir, moved)
-    if row and conn is not None:
-        with conn:
-            conn.execute("delete from threads where id=?", (tid,))
-    return {"agent": "codex", "id": tid, "moved": moved, "row": row}
-
-
 def batch(action: str, items: list[dict]) -> dict:
-    """action：archive / unarchive / delete；items：[{agent, id}]（一种 agent 一批，调用方按桌面端分开排队）。"""
-    items = [i for i in items if i.get("agent") in ("claude", "codex") and re.fullmatch(r"[A-Za-z0-9-]{6,80}", str(i.get("id")))]
+    """action：archive / unarchive / delete；items：[{agent, id}]。"""
+    items = [i for i in items if i.get("agent") == "claude" and re.fullmatch(r"[A-Za-z0-9-]{6,80}", str(i.get("id")))]
     if action not in ("archive", "unarchive", "delete"):
         raise ValueError("action 只能是 archive / unarchive / delete")
     d, led = _new_op(action, items=[{"agent": i["agent"], "id": i["id"]} for i in items])
@@ -1455,32 +958,17 @@ def batch(action: str, items: list[dict]) -> dict:
         trash_dir = TRASH / d.name
         trash_dir.mkdir(parents=True, exist_ok=True)
         led["trash"] = trash_dir.name
-    conn = None
-    db = state_db()
-    if any(i["agent"] == "codex" for i in items) and db:
-        conn = sqlite3.connect(db, timeout=10)
     _save_led(d, led)
-    try:
-        for it in items:
-            try:
-                if it["agent"] == "claude":
-                    if action == "delete":
-                        manifest.append(_claude_delete(it["id"], trash_dir))
-                        done += 1
-                    else:
-                        done += bool(_claude_set_archived(it["id"], action == "archive", d, led))
-                else:
-                    if action == "delete":
-                        manifest.append(_codex_delete(conn, it["id"], trash_dir))
-                        done += 1
-                    else:
-                        done += _codex_set_archived(conn, it["id"], action == "archive", led)
-            except Exception as e:
-                errors.append(f"{it['agent']}:{it['id'][:8]} {type(e).__name__}: {e}")
-            _save_led(d, led)
-    finally:
-        if conn is not None:
-            conn.close()
+    for it in items:
+        try:
+            if action == "delete":
+                manifest.append(_claude_delete(it["id"], trash_dir))
+                done += 1
+            else:
+                done += bool(_claude_set_archived(it["id"], action == "archive", d, led))
+        except Exception as e:
+            errors.append(f"{it['id'][:8]} {type(e).__name__}: {e}")
+        _save_led(d, led)
     if trash_dir:
         (trash_dir / "manifest.json").write_text(json.dumps({"time": led["time"], "op": d.name, "items": manifest},
                                                             ensure_ascii=False, indent=1), encoding="utf-8")
@@ -1521,48 +1009,43 @@ def _new_claude_copy(data: bytes, src_path: Path) -> tuple[Path, str]:
     return f, new
 
 
+def _foreign(items: list[dict]) -> str | None:
+    """老版本留下的、别的应用（Codex 等）的账目：这个版本不会还原它们，原样留着，说清楚怎么办。"""
+    if any(i.get("agent") != "claude" for i in items or []):
+        return "这一批里有其他应用（Codex 等）的会话，这个版本只管 Claude Code，没有动它。要还原请用 0.5.8 版"
+    return None
+
+
 def trash_restore(batch_id: str, only: list[str] | None = None) -> dict:
-    """从回收站还原。原位置空着才放回去；已经有东西了：Claude 记录另存为新会话，其它（登记 / Codex）不覆盖，记成错误。"""
+    """从回收站还原。原位置空着才放回去；已经有东西了：会话记录另存为新会话，其它（登记）不覆盖，记成错误。"""
     d = TRASH / batch_id
     if ".." in batch_id or "/" in batch_id or "\\" in batch_id or not (d / "manifest.json").exists():
         return {"ok": False, "error": f"回收站里没有这一批：{batch_id}"}
     m = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    if (why := _foreign(m.get("items"))):
+        return {"ok": False, "error": why}
     od, led = _new_op("restore", items=[{"agent": i["agent"], "id": i["id"]} for i in m["items"] if not only or i["id"] in only],
                       trash=batch_id)
     restored, errors, copies = 0, [], []
-    db = state_db()
-    conn = sqlite3.connect(db, timeout=10) if db and any(i["agent"] == "codex" for i in m["items"]) else None
-    try:
-        for it in m["items"]:
-            if only and it["id"] not in only:
+    for it in m["items"]:
+        if only and it["id"] not in only:
+            continue
+        for mv in it["moved"]:
+            src, dst = d / mv["to"], Path(mv["from"])
+            if not src.exists():
                 continue
-            for mv in it["moved"]:
-                src, dst = d / mv["to"], Path(mv["from"])
-                if not src.exists():
-                    continue
-                if dst.exists():
-                    if it["agent"] == "claude" and dst.suffix == ".jsonl" and src.is_file():
-                        f, new = _new_claude_copy(src.read_bytes(), dst)
-                        led["steps"].append({"t": "created", "path": str(f)})
-                        copies.append({"id": it["id"], "new_id": new, "path": str(f)})
-                    else:
-                        errors.append(f"{dst} 已经有了，没覆盖")
-                    continue
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(src), dst)
-                led["steps"].append({"t": "move", "from": str(src), "to": str(dst)})
-            if it["agent"] == "codex" and it.get("row") and conn is not None:
-                row = it["row"]
-                with conn:
-                    have = _cols(conn)
-                    ks = [k for k in row if k in have]
-                    cur = conn.execute(f"insert or ignore into threads ({', '.join(ks)}) values ({', '.join('?' * len(ks))})", [row[k] for k in ks])
-                    if cur.rowcount:
-                        led["steps"].append({"t": "codex-insert", "id": it["id"]})
-            restored += 1
-    finally:
-        if conn is not None:
-            conn.close()
+            if dst.exists():
+                if dst.suffix == ".jsonl" and src.is_file():
+                    f, new = _new_claude_copy(src.read_bytes(), dst)
+                    led["steps"].append({"t": "created", "path": str(f)})
+                    copies.append({"id": it["id"], "new_id": new, "path": str(f)})
+                else:
+                    errors.append(f"{dst} 已经有了，没覆盖")
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), dst)
+            led["steps"].append({"t": "move", "from": str(src), "to": str(dst)})
+        restored += 1
     m["restored"] = datetime.now().isoformat(timespec="seconds")
     (d / "manifest.json").write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
     led.update(errors=errors, copies=copies, summary=f"从回收站还原 {restored} 条" + (f"（{len(copies)} 条另存为新会话）" if copies else ""))
@@ -1582,34 +1065,25 @@ def trash_purge(batch_id: str, confirm: str = "") -> dict:
 
 
 def restore_snapshot(snap_id: int) -> dict:
-    """从备份库恢复一份：原位置没有文件就写回原处，有了就另存（Claude：新会话号；Codex：放进 exports，不动 Codex 的目录）。"""
+    """从备份库恢复一份：原位置没有文件就写回原处，有了就另存为新会话号。"""
     rows = [r for r in snapshots(limit=100000) if r["id"] == int(snap_id)]
     if not rows:
         return {"ok": False, "error": "备份库里没有这一份"}
     r = rows[0]
+    if (why := _foreign([r])):
+        return {"ok": False, "error": why}
     data = _blob(r["sha"])
     dst = Path(r["path"])
     od, led = _new_op("restore-snapshot", items=[{"agent": r["agent"], "id": r["sid"]}], snap=r["id"])
-    if not dst.exists() and r["agent"] not in ("dsh", "cursor", "opencode", "zcode", "antigravity"):   # dsh / Cursor：本程序从不写它们的数据      # dsh 的目录本程序从不写：一律另存到导出目录
+    if not dst.exists():
         _atomic(dst, data)
         led["steps"].append({"t": "created", "path": str(dst)})
         res = {"ok": True, "path": str(dst), "how": "original"}
-    elif r["agent"] == "claude":
+    else:
         f, new = _new_claude_copy(data, dst)
         led["steps"].append({"t": "created", "path": str(f)})
         res = {"ok": True, "path": str(f), "how": "copy", "new_id": new}
-    else:
-        EXPORTS.mkdir(parents=True, exist_ok=True)
-        f = EXPORTS / f"restored-{dst.name}"
-        _atomic(f, data)
-        led["steps"].append({"t": "created", "path": str(f)})
-        res = {"ok": True, "path": str(f), "how": "export",
-               "note": "另存到了 exports 目录，没有动 DeepSeek Harness 的文件（要接着聊可以在时间线里另存为新的 Claude Code 会话）"
-               if r["agent"] == "dsh" else "另存到了 exports 目录，没有动 Cursor 的数据（要接着聊可以在时间线里另存为新的 Claude Code 会话）"
-               if r["agent"] == "cursor" else "另存到了 exports 目录，没有动它的数据库（要接着聊可以在时间线里另存为新的 Claude Code 会话）"
-               if r["agent"] in ("opencode", "zcode") else "另存到了 exports 目录，没有动它的数据库（要接着聊可以在时间线里另存为新的 Claude Code 会话）"
-               if r["agent"] == "antigravity" else "原位置已有这个线程的记录，另存到了 exports 目录，没有动 Codex 的文件"}
-    led["summary"] = f"从备份库恢复（{ {'original': '写回原处', 'copy': '另存为新会话', 'export': '另存到导出目录'}[res['how']] }）"
+    led["summary"] = f"从备份库恢复（{ {'original': '写回原处', 'copy': '另存为新会话'}[res['how']] }）"
     _save_led(od, led)
     return dict(res, op=od.name)
 
@@ -1617,13 +1091,15 @@ def restore_snapshot(snap_id: int) -> dict:
 # ---------- 撤回 ----------
 
 def undo(op_id: str) -> dict:
-    """按账本倒着撤：恢复改过的文件、挪回挪走的、删掉新建的（新建的先挪进回收站，不直接删）、库里的行改回去。"""
+    """按账本倒着撤：恢复改过的文件、挪回挪走的、删掉新建的（新建的先挪进回收站，不直接删）。"""
     d = OPS / op_id
     if ".." in op_id or "/" in op_id or "\\" in op_id or not (d / "ledger.json").exists():
         return {"ok": False, "error": f"没有这一笔：{op_id}"}
     led = json.loads((d / "ledger.json").read_text(encoding="utf-8"))
     if led.get("undone"):
         return {"ok": False, "error": "这一笔已经撤回过了"}
+    if (why := _foreign(led.get("items"))):
+        return {"ok": False, "error": why}
     if led["kind"] == "delete" and led.get("trash"):
         r = trash_restore(led["trash"])
         led["undone"] = datetime.now().isoformat(timespec="seconds")
@@ -1666,21 +1142,6 @@ def undo(op_id: str) -> dict:
                     shutil.move(str(src), dst)
                 elif src.exists():
                     errors.append(f"{dst} 已经有了，没挪回")
-            elif t == "codex-row":
-                db = Path(st["db"]) if st.get("db") else state_db()
-                if db and db.exists():
-                    conn = sqlite3.connect(db, timeout=10)
-                    with conn:
-                        for k, v in st["old"].items():
-                            conn.execute(f"update threads set {k}=? where id=?", (v, st["id"]))
-                    conn.close()
-            elif t == "codex-insert":
-                db = state_db()
-                if db:
-                    conn = sqlite3.connect(db, timeout=10)
-                    with conn:
-                        conn.execute("delete from threads where id=?", (st["id"],))
-                    conn.close()
         except Exception as e:
             errors.append(f"{st.get('t')}: {type(e).__name__}: {e}")
     led["undone"] = datetime.now().isoformat(timespec="seconds")

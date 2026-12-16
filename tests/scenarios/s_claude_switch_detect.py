@@ -26,7 +26,7 @@ A1, O1, A2, O2 = U(), U(), U(), U()
 
 # Reset module state between logical sections
 def reset_watch():
-    W.STATE.update({"claude-desktop": None, "claude-cli": None, "codex": None, "last": [], "error": None,
+    W.STATE.update({"claude-desktop": None, "claude-cli": None, "last": [], "error": None,
                     "handled": {}, "notes": [], "pending": {}, "detect": {}, "cred": None})
     W._cand.clear(); W._sig.clear(); W._force.clear()
     W._loaded = False

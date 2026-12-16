@@ -2,25 +2,25 @@
 
 **English** | [中文](README.md)
 
-A session manager for Claude Code, Codex, Cursor, DeepSeek Harness (dsh), OpenCode and ZCode — a Windows desktop app that also installs with
-pip and works from the command line (Windows / Linux / macOS). Every change is backed up first, recorded in a ledger and can be undone;
-anything that can be dry-run is dry-run first.
+A session manager for Claude Code — a Windows desktop app that also installs with pip and works from the command line
+(Windows / Linux / macOS). Every change is backed up first, recorded in a ledger and can be undone; anything that can be dry-run is dry-run first.
 
 1. **Account sync:** after you switch Claude Code accounts, old sessions "disappear". Claude Desktop keeps its session list per
    account / organization folder, so the new account's list is empty although the conversations are still on disk. The app registers the
    sessions from the other account folders into the current one (both Desktop and CLI logins). **Account switches are detected and notified.**
-2. **Session management:** Claude Code, Codex, Cursor, DeepSeek Harness, OpenCode, ZCode and Antigravity sessions in one list, grouped by **account** or **project**;
-   search (titles / full text), filter, read-only viewer; rename, archive, continue in a terminal, delete (backed up and moved to a recycle
-   bin, never deleted directly); **export to .md / .html / raw .jsonl and import back** losslessly. Other apps are listed read-only; this app does not convert sessions between them.
-3. **Cross-app session list**: browse Claude Code / Codex / DeepSeek Harness / Cursor / OpenCode / ZCode / Antigravity sessions in one UI (read-only; `.md` / `.html` / `.jsonl` file import can become a new Claude Code session).
-4. **Usage & token flow:** usage is read from on-disk session logs (same request counted once). Account sync still takes a backup before each write and keeps one-click undo in Sync history (the old Timeline & Backups page is gone).
-6. **Usage**, **Diagnostics / self-check**, **Check for updates** (never installs by itself), tray icon and system notifications.
-7. **Chinese or English UI** (0.4.3): follows the system language by default; change it in 设置 / Settings → Language.
+2. **Session management:** all Claude Code sessions in one list, grouped by **account** (every Claude Desktop account / organization folder on
+   this computer, CLI logins, API mode) or **project**; search (titles / full text), filter, read-only viewer; rename, archive, continue in a
+   terminal, delete (backed up and moved to a recycle bin, never deleted directly); **export to .md / .html / raw .jsonl and import back** losslessly.
+3. **Usage:** read from the local Claude Code / Claude Desktop session logs (same request counted once): tokens, requests and cost by model,
+   project and day, plus a live token flow.
+4. **Diagnostics / self-check**, **Check for updates** (never installs by itself), tray icon and system notifications. Account sync takes a
+   backup before each write and keeps one-click undo in Sync history.
+5. **Chinese or English UI** (0.4.3): follows the system language by default; change it in 设置 / Settings → Language.
 
 > It started as a feature of [CC Msg](https://github.com/helefee/CCMessage); this is a standalone app and does not need CC Msg. Data and
 > settings are separate (this app keeps everything in `~/.cc-sessionsync`).
 
-![Sessions (English UI)](docs/screenshots/v043-en-sessions.png)
+![Sessions (English UI)](docs/screenshots/en-sessions.png)
 
 ## Install
 
@@ -58,6 +58,20 @@ anything that can be dry-run is dry-run first.
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
 
+## Claude Code only (after 0.5.8)
+
+The app now only does Claude Code session sync, session management and usage statistics. **Everything for other apps has been removed:** listing,
+viewing, importing, exporting, usage and detection for Codex, DeepSeek Harness, Cursor, OpenCode, ZCode and Antigravity, and the per-app chat
+bubble styles.
+
+- **The other apps' own data is not touched at all**; this app simply no longer reads it.
+- Usage rows of other apps recorded by older versions stay in the database but are not shown or counted anywhere.
+- Sessions that older versions imported from other apps are ordinary Claude Code sessions and keep working.
+- Recycle-bin batches and ledger entries that belong to other apps are not restored by this version (it says so); use 0.5.8 for that. Queued
+  changes still waiting for Codex to quit are marked as cancelled.
+- Only the one-time 0.3.5 cleanup (restoring the Codex / Claude Code config that 0.3.0–0.3.4 had changed) still touches Codex config files;
+  see *Providers removed* below.
+
 ## What's new in 0.5
 
 - **Recognize the Store Claude Claude-Data folder (0.5.8):** Windows Store Claude Desktop moved its user data (session list `claude-code-sessions` and Local Storage used to detect the signed-in account) to `%LOCALAPPDATA%\Claude-Data\claude_<packageId>\` around 2026-11. SessionSync previously only looked in `%APPDATA%\Claude` and the Store virtualized folder, so conversations could look missing under an account. It now scans the new folder too and still keeps the old ones so leftover data is not lost. Transcript files themselves stay in `~/.claude/projects/` and did not move.
@@ -67,16 +81,13 @@ anything that can be dry-run is dry-run first.
 - **Simpler usage charts, live usage flow, and click-to-toggle the session tree (0.5.6):** the Usage page drops the original / curve / heatmap style switchers and uses simple bar charts (tokens / requests / cost still switchable). The token flow starts at current totals with live mode on by default, so newly recorded usage is added as it lands instead of replaying finished usage from the start. Session view no longer has a Conversation | Token flow toggle; click an account or project row in the left tree to expand or collapse its conversations.
 
 - **Leaner surface + harder account-switch detection (0.5.5):** session conversion UI/CLI removed — use Sessions **import** (`.md` / `.html` / `.jsonl`) and **export** (incl. batch). Timeline & Backups page removed (no snapshot browse/restore); on-disk `sessions.sqlite` is left alone; Account sync still keeps pre-sync backups and Sync history one-click undo. Claude login/switch detection watches `.claude.json` (incl. `CLAUDE_CONFIG_DIR`), desktop Local Storage, and credentials path/mtime/size (**never credential contents / Keychain payloads**); ~2.5s debounce with faster polling while a candidate is open; logged-out→login counts. If the desktop app is open you get a clear “detected… waiting to quit before syncing” banner — recognized, not missed.
-- **Antigravity sessions & usage (0.5.4):** list/view/usage read-only from `~/.gemini/{antigravity-cli,antigravity,antigravity-ide}/brain/<id>/…/transcript_full.jsonl` (same layout as CC Switch). Real token fields on completed `PLANNER_RESPONSE` steps; never writes Antigravity’s store. This app does not rewrite Antigravity sessions into other apps. Opaque `.pb` / index-only sessions are listed without invented tokens.
 - **Auto-sync on Claude account switch, one-click undo from sync history, and real sync progress (0.5.3):** when Claude desktop (leveldb `accountUuid` / `organizationUuid`) or the Claude Code CLI (`oauthAccount` in `~/.claude.json`, also under `CLAUDE_CONFIG_DIR`) signs in to a different account, the other accounts' sessions are added to the new one after a short debounce, with a notification *Synced N sessions* and one-click undo. First run only records the current account; only missing sessions are added and nothing is overwritten; a backup is taken first; while the desktop app is open the sync waits. Toggle off in Settings → Sync & import (on by default) and you only get a reminder. The Account sync page now has one primary *Sync N now* button (all selected by default), a shared sync history for manual / continuous / account-switch syncs (any entry can be undone without a confirm dialog; cleanup moves old entries to the trash and always keeps the newest 10), and a real progress bar (backup → writing N/M → verify) with success / warning / error prompts and a small non-blocking indicator for background syncs. **Limitation:** restart the Claude desktop app to see the synced sessions in its sidebar.
-- **Per-app chat bubbles, adjustable text width, a clearer usage flow (0.5.2):** the Conversation view now styles bubbles after the app
-  the session came from (Claude, Codex, Cursor, DeepSeek Harness, OpenCode, ZCode; light and dark; original CSS), or one unified style
-  (T button in the session header, or Settings → Appearance). Text width: narrow / standard (860px, default) / wide / full, or a 520–1600px
-  slider, remembered. Opening a session no longer shows a second session list next to it (*Show list side by side* brings it back).
+- **Adjustable text width, a clearer usage flow (0.5.2):** text width of the Conversation view: narrow / standard (860px, default) / wide / full,
+  or a 520–1600px slider, remembered. Opening a session no longer shows a second session list next to it (*Show list side by side* brings it back).
   The usage page's token flow uses cards, a scale bar and a separate timeline.
-- **Token flow animation and an About page (0.5.1):** the session detail view gets a *Conversation | Token flow* switch (Claude Code, Codex,
-  DeepSeek Harness). It replays **every model call** of the session from the real usage in its records — Claude Code `message.usage`
-  (streamed lines deduped, subagents included), Codex `token_count` / `token_usage_record` deltas, DeepSeek Harness `usage` — the same
+- **Token flow animation and an About page (0.5.1):** the session detail view gets a *Conversation | Token flow* switch (removed again in 0.5.6;
+  the usage page keeps its flow). It replays **every model call** of the session from the real usage in its records — `message.usage`
+  (streamed lines deduped, subagents included) — the same
   numbers as the Usage page (checked in the tests). Input flows in as cache read / cache write / fresh input, through the model (with the
   context size), out as output (incl. reasoning) and tool calls, and tool results loop back into the next call. Band widths and particle
   counts are proportional to the token counts: each input particle is a fixed number of tokens, so the session's particles add up exactly to
@@ -87,11 +98,11 @@ anything that can be dry-run is dry-run first.
   **Live:** if the session is still running (record written in the last 2 minutes), the view turns on *● Live* with a pulsing dot.
   Each new model call is animated as it lands, the timeline grows a bar, and the totals, cost and cache hit rate update. When idle it
   shows *Waiting for the next call…* and when the last call was. Scrubbing back or pausing stops following, and *Back to live* jumps to
-  the newest call. *● Live* in the sessions bar opens the most recently active Claude Code / Codex / DeepSeek Harness session. Under the
+  the newest call. *● Live* in the sessions bar opens the most recently active session. Under the
   hood it is a token-authenticated long-poll on the local server (up to 15 s) that reads only the bytes appended to the record, Claude
   subagent `agent-*.jsonl` files included. Half-written lines wait for the next read, and a truncated or replaced file triggers a full
   resend.
-  **Usage page token flow:** below the daily chart, the Usage page now draws the **real usage** for the current filters (range, app,
+  **Usage page token flow:** below the daily chart, the Usage page now draws the **real usage** for the current filters (range,
   provider, model) as a four-column flow: **app → input type (cache read / cache write / fresh input) → model → output (reply /
   reasoning)**. The local server aggregates it (`/api/usage/flow`): time bucket × app × model with requests, each token kind,
   reasoning, cost and unpriced count, matching the Usage page's `summary()` for every filter (checked in the tests). Up to 7 models get
@@ -115,25 +126,13 @@ anything that can be dry-run is dry-run first.
   exact deltas (`tests/scenarios/s_flow_fidelity.py` checks this in node). Model labels get their own gutter instead of covering the
   output bands.
 
-  ![Usage token flow with model icons](docs/screenshots/v052-usageflow-en-dark.png)
-
-  ![Session token flow](docs/screenshots/v052-sessionflow-en-dark.png)
+  ![Usage page token flow](docs/screenshots/en-usageflow-dark.png)
 
   The new **About** page (ⓘ in the top bar, a link in Settings, *About…* in the tray) shows the version, author
   [helefee](https://github.com/helefee), the repository [helefee/CC-SessionSync](https://github.com/helefee/CC-SessionSync), the MIT
   license, issue / release links, system and data folder.
 
-  ![Token flow](docs/screenshots/v051-tokenflow-en.png)
-
-  ![Usage page token flow](docs/screenshots/v051-usageflow-en-dark-hover.png)
-
-  ![Usage page token flow, light](docs/screenshots/v051-usageflow-en-light.png)
-
-  ![Session token flow, polished](docs/screenshots/v051-sessionflow-en-dark.png)
-
-  ![Token flow, live](docs/screenshots/v051-live-en-light-panel.png)
-
-  ![About](docs/screenshots/v051-about-en.png)
+  ![About](docs/screenshots/en-about.png)
 - **Account sync: deleted sessions stay deleted, undo restores byte-for-byte, and every sync / undo is verified (0.5.0):**
   sync used to check only the current account's deletion tombstones, so a session you deleted in account A could come back from an older
   copy in account C when syncing to B. Tombstones in every account folder now count (a session used again after the delete still syncs),
@@ -148,7 +147,7 @@ anything that can be dry-run is dry-run first.
 ## What's new in 0.4
 
 - **Parent / child sessions and a chat-style transcript (0.4.9):** the session list nests side sessions and task-spawned sessions
-  (`spawnedFrom` in the Claude desktop registry) and Codex child threads under their parent, with a thin guide line, a child count and a
+  (`spawnedFrom` in the Claude desktop registry) under their parent, with a thin guide line, a child count and a
   collapse caret (remembered), in both the sidebar groups and the list. A child whose parent is missing or filtered out stays at the top level
   with a *Child session* tag; a search hit on a child also shows its parent, dimmed. Counts, selection, batch actions and rename are unchanged.
   The detail pane now looks like CC Msg / the Claude desktop app: your messages as bubbles, replies rendered as Markdown (highlighted code,
@@ -156,23 +155,20 @@ anything that can be dry-run is dry-run first.
   thinking collapsed, subagent calls open their own transcript, hover copy buttons; big sessions show the latest 300 entries with *Load earlier*.
 - **Big files, batches, folders; child sessions come along (0.4.8):** no more 200 MB limit. The desktop app uses the native *open files / open folder*
   dialogs, so only paths reach the page (0.4.7 read whole files into the page, and a dozen 100+ MB files crashed the window); in a browser files are
-  uploaded in raw 8 MB chunks. *Import folder…* lists the importable files (size, app, title, type, child sessions; message counts fill in lazily),
+  uploaded in raw 8 MB chunks. *Import folder…* lists the importable files (size, title, type, child sessions; message counts fill in lazily),
   select all / none, then imports one file at a time in the background with progress (“3/17”) and Cancel; one failure does not stop the others;
   the whole batch is one undo entry. Claude Code → Claude Code is a streamed line-by-line copy: 17 fake sessions totalling 989 MB imported in 13 s
   with ~90 MB peak memory. CLI: `cc-sessionsync import <files or folder> [--apply]`.
   *Export raw jsonl* now also bundles the session's subagent transcripts (`<sid>/subagents/agent-*.jsonl`, meta, tool-results) in a sidecar folder
   `<export>.ccss/` with a `manifest.json` (type main / subagent, parent id, agentId, title, cwd); .md / .html exports embed them too. Importing writes
   them under the new session's `subagents/` with the new sessionId and the same agentIds, so Claude Code still shows the hierarchy; in batch / folder
-  imports subagent files are grouped under their main session instead of becoming standalone sessions. Codex subagent threads are bundled and come back
-  as Claude Code subagent transcripts. Titles are kept as-is (no more “(imported)”).
+  imports subagent files are grouped under their main session instead of becoming standalone sessions. Titles are kept as-is (no more “(imported)”).
   **Account sync keeps relationships:** desktop entries with `spawnedFrom` (side sessions / task-spawned sessions) bring their parent along, also when you
   pick only the child; if the parent can't come (missing, or deleted in the target account) the child is still synced with a “will show as a standalone
   session” warning; task records referenced by `taskId` (`tasks.json` / `scheduled-tasks.json`) are merged by id, backed up and undone with the rest.
-- **Import raw .jsonl (0.4.7):** files from *Export raw jsonl* (`.jsonl`, or `.jsonl.zstd` for compressed DeepSeek Harness sessions) can now be
-  imported back with *Import .md / .html / .jsonl*. The app recognises the source automatically: Claude Code sessions come back as-is (only a new
-  session id and title); Codex conversations, DeepSeek Harness sessions and Cursor / OpenCode / ZCode mirrors import as
-  Import as a new Claude Code session. Same flow as .md / .html: undoable from the operation log, a native-format
-  self-check after writing; mix .jsonl with .md / .html in one batch; an unrecognised .jsonl gets a clear message about what is supported.
+- **Import raw .jsonl (0.4.7):** files from *Export raw jsonl* and Claude Code's own session files (`.jsonl`) can be imported back with
+  *Import .md / .html / .jsonl*. They come back as-is (only a new session id and title). Same flow as .md / .html: undoable from the operation log,
+  a native-format self-check after writing; mix .jsonl with .md / .html in one batch; a .jsonl that is not a Claude Code session gets a clear message.
 
 - **Faster Usage page (0.4.6):** the matrix view reads a small per-day rollup table (kept up to date incrementally, rebuilt after price changes)
   instead of re-scanning a year of raw request logs, and results are cached per filter until the data changes; the payload is compact per-day arrays.
@@ -182,20 +178,20 @@ anything that can be dry-run is dry-run first.
   options / per-source counts from rollups, incremental rollup by time range). On ~570k fake requests: 7 days 3.4 s → 0.3 s, 30 days 3.9 s → 1.2 s,
   five rapid clicks 17 s → 0.7 s; matrix data ~2 s → 15–40 ms (under 1 ms when cached).
 
-- **Matrix view for daily usage (0.4.4 / 0.4.5):** the Usage page shows *By model distribution* on top (unchanged) and the daily card below.
+- **Matrix view for daily usage (0.4.4 / 0.4.5; replaced by simple bar charts in 0.5.6):** the Usage page shows *By model distribution* on top (unchanged) and the daily card below.
   The daily card's style switch is now Bars / Curves / **Matrix**, and Matrix is the default (your choice is remembered): a GitHub-contributions-style
   calendar heatmap of the past year (columns = weeks, rows = weekdays labelled Mon / Wed / Fri, month labels, 5 levels in the app's accent colour
   for light and dark, Less…More legend, scrolls to the latest week, horizontally scrollable when narrow). Hover a day for its tokens / requests /
   cost and top models. The card's controls still apply: Tokens / Requests / Cost, By type (total / new input / output / cache read / cache write),
-  Claude / Codex (one app), By model (one model); the page's app / provider / model filters too.
+  By model (one model); the page's provider / model filters too.
 
-![Matrix view (English, dark)](docs/screenshots/v045-matrix-english-dark.png)
+![Usage page (English, dark)](docs/screenshots/en-usage-dark.png)
 
 - **Chinese / English UI (0.4.3):** a language switch in Settings (System / 中文 / English; the default follows the system language).
-  All UI strings were extracted into `cc_sessionsync/i18n/en.json` (about 2,080 fragments); the tray menu, tooltips and notifications follow
+  All UI strings were extracted into `cc_sessionsync/i18n/en.json` (about 1,500 fragments today); the tray menu, tooltips and notifications follow
   the setting; your own session titles and conversation content are never translated. Full English README (this file).
-- **Smaller installer + automatic rollback (0.4.2):** the build skips unused modules (asyncio, multiprocessing, debugger/profiler tools,
-  the fallback implementations of zstandard and PyYAML), uses LTO, drops asserts and stronger LZMA2 settings. Measured on the same GitHub
+- **Smaller installer + automatic rollback (0.4.2):** the build skips unused modules (asyncio, multiprocessing, debugger/profiler tools),
+  uses LTO, drops asserts and stronger LZMA2 settings. Measured on the same GitHub
   Actions Windows runner: installer 12.87 MB → 11.94 MB (−7%), installed app 39.4 MB / 64 files → 36.1 MB / 55 files, `CCSessionSync.exe`
   21.3 MB → 19.1 MB. When you click **Update now**, the installer keeps the current version (`CCSessionSync.prev`), runs a start-up health
   check of the new one (files intact, modules import, WebView present, local UI server answers) and, if it fails, restores the previous
@@ -210,30 +206,22 @@ anything that can be dry-run is dry-run first.
 
 - **Reveal accounts (0.2.1):** accounts are masked by default; the eye button in the session list fetches the full email/name/org from the local token-protected
   API, keeps it in page memory only (never logged or stored); optional "always show full account" setting (off by default). Diagnostics stay masked.
-- **Automatic session backup (0.2.1):** on by default every 10 minutes (min 5 min; minutes/hours/days), incremental (appended-delta + content
-  dedup + zlib), low priority, skips if busy, catches up after sleep, notifies only on failure. Retention: all for 7 days, daily to 90 days,
-  weekly after; the latest version of every session is always kept; manual cleanup.
-- **Timeline (0.2.1):** pick a point in time (slider / date-time) per session or for all sessions, preview the conversation read-only with a
-  diff against now, then **Restore to Claude** (new Claude Code session with a new id and "（恢复 @time）" title, registered in Claude Desktop
-  for the current account, queued while Desktop runs; shows the `claude --resume` command). Also replace-current (backed up first, extra
-  confirmation) and restore-to-Codex. Ledger + undo.
 - **Export / import .md / .html (0.2.1):** readable files with the raw jsonl embedded, so importing back is lossless; import creates a new
-  Claude Code session in the chosen project (dry-run preview first, undoable). `tools/verify_resume.py` checks that restored and imported
+  Claude Code session in the chosen project (dry-run preview first, undoable). `tools/verify_resume.py` checks that imported
   sessions really resume in Claude Code.
 
 - **Account-switch detection:** polls login files by mtime (cheap), debounces, then shows one notification
-  "检测到 Claude Code/Codex 账号已切换：old → new" plus an in-window banner with Sync now / Open. Only masked emails are shown; tokens are
+  "检测到 Claude Code 账号已切换：old → new" plus an in-window banner with Sync now / Open. Only masked emails are shown; tokens are
   never read. Tray balloons cannot carry buttons, so clicking the notification opens the window where the banner has the actions.
 - **Updates are never installed automatically.** At most every 6 hours the app checks the latest GitHub release. A new version gives one tray
   notification per version, a red dot on the top-bar / settings "Check for updates" buttons and the tray icon, "● 有新版本 …" in the tray menu, and a banner (Update now / What's new /
   Later / Ignore this version) until you install or ignore it. Only **Update now** downloads the installer, verifies its SHA-256, installs
   silently and restarts.
-- **Sessions:** list/search/filter Claude Code and Codex sessions, read-only viewer, rename (alias by default; optionally the tool's own
-  title via `custom-title` / Codex `session_index.jsonl` + state DB), archive, export md/jsonl, resume in a terminal, delete (backed up to
+- **Sessions:** list/search/filter Claude Code sessions, read-only viewer, rename (alias by default; optionally Claude's own
+  title via `custom-title`), archive, export md/html/jsonl, resume in a terminal, delete (backed up to
   the session DB, then moved to `~/.cc-sessionsync/trash`; purging needs typing `DELETE`), restore to the original path only if it is free,
   otherwise as a new copy. Claude Desktop index edits are queued while Desktop runs.
-- **Close & run, then relaunch (0.2.3):** when an action needs Claude Desktop closed (sync, restore, delete/archive/rename, trash restore,
-  timeline replace), a dialog offers 关闭并同步（完成后重启） / wait until it quits / cancel. It records how Desktop was launched (MSIX AUMID via
+- **Close & run, then relaunch (0.2.3):** when an action needs Claude Desktop closed (sync, restore, delete/archive/rename, trash restore), a dialog offers 关闭并同步（完成后重启） / wait until it quits / cancel. It records how Desktop was launched (MSIX AUMID via
   Get-AppxPackage, or the Squirrel `AnthropicClaude\claude.exe`), asks it to quit gracefully (WM_CLOSE + `taskkill` without `/F`, up to 15 s with
   progress), force-kills only after a second confirmation (and only Desktop's own process tree), warns about Claude Code sessions started by
   Desktop that would be interrupted, never touches other CLI `claude` processes, runs the queued jobs, relaunches Desktop the same way, verifies
@@ -242,27 +230,16 @@ anything that can be dry-run is dry-run first.
   copies, `CLAUDE_USER_DATA_DIR`), groups its sessions as "API / 第三方供应商（3P）" (provider type only, never the key or gateway URL),
   shows entries whose transcript is missing as "无法打开" with limited actions, and adds an "API 模式" sync target that only writes into the
   bucket Desktop already created (never creates `ant-did` or folders). Diagnostics show the mode, active dir and candidates.
-- **Usage accuracy (0.2.4):** 5m/1h cache-write pricing, most-complete streaming snapshot per `message.id:requestId`, Codex per-event deltas
-  from `total_token_usage`, long-context tiers per request, fast/priority/flex multipliers, verified price table with dates, local-day
+- **Usage accuracy (0.2.4):** 5m/1h cache-write pricing, most-complete streaming snapshot per `message.id:requestId`, long-context tiers per request, fast/priority/flex multipliers, verified price table with dates, local-day
   buckets, per-row cost breakdown, Cowork / 3P logs, migration of the existing DB. Curve chart style (toggle, remembered) and per-model /
-  per-project distribution charts; timeline grouped by day with a growth sparkline and ←/→ keys.
-- **DeepSeek Harness ⇄ Claude Code (0.2.5):** reads DeepSeek Harness (dsh, MIT) v4 session logs (`$DSH_HOME/sessions/--project--/<id>/session.v4.jsonl[.zstd]`,
-  independent checksummed zstd frames; profile `session-persistence-jsonl` root/compression overrides honoured), lists them read-only in
-  session management (source filter + group), backs them up, with dry-run, ledger + hash-checked undo and idempotency where applicable.
-  dsh → Claude Code applies `surfaceOp` (compaction), renders tools as text, drops reasoning (opt-in as text), images as placeholders (opt-in
-  base64 from the attachment store), skips system prompt / runtime context. Claude Code → dsh only ever creates a new session dir (text only,
-  atomic write, validated in memory first, contiguous seq, refuses format ≠ 4, mixed encodings, duplicate ids, locked/existing sessions).
-  Verified end-to-end in CI: `claude --resume` on the imported session and the real dsh CLI resuming the written session in a scratch
-  `DSH_HOME` against a local mock model. dsh usage is counted with DeepSeek's price table (peak rates; unknown models show "—").
+  per-project distribution charts.
 - **Backup cleanup (0.3.9):** `~/.cc-sessionsync/backups` (config-file backups from 0.2–0.3.5) can be cleaned by age and/or total size:
   a manual 清理 dialog in 设置 → 数据 previews exactly which files go and how much space is freed; optional daily auto-clean under 高级
   (off by default); `cc-sessionsync clean-backups --days N [--mb M] [--yes]`. The newest backup of every original file is never deleted;
   `index.jsonl` is updated; unknown files, subfolders, `sessions.sqlite` and `claude-sync-bak` are untouched.
-- **Storage format self-check (0.3.8):** read-only probes (table / column names, record types, format versions, counts; never account or
-  credential tables) for Claude Code, Codex, Cursor, DeepSeek Harness, OpenCode and ZCode detect when an app changed how it stores sessions
-  (new OpenCode tables, renamed ZCode columns, a newer Cursor `_v`, unknown Codex rollout records, broken files). Instead of sessions silently
-  missing, a dismissible banner names the apps and how many sessions can't be read, 诊断自检 gets a "存储格式自检" card and per-app self-check
-  items. Runs 1 min after start and every 6 h; notifies once per distinct problem.
+- **Storage format self-check (0.3.8):** read-only probes (record types, fields, counts) detect when a Claude Code update changed how sessions are
+  stored, or when files are broken. Instead of sessions silently missing, a dismissible banner says how many sessions can't be read, and
+  诊断自检 gets a "存储格式自检" card and a self-check item. Runs 1 min after start and every 6 h; notifies once per distinct problem.
 - **Providers removed (0.3.5):** the 供应商 page (Agent / 服务商 / 高级), the model-routing proxy (Anthropic ⇄ OpenAI Responses / Chat
   conversion, key rotation), the generated Codex model catalogs, config warnings / one-click fixes, the tray entry and the `route` CLI are
   gone — too heavy. On the first launch of 0.3.5 the app undoes what 0.3.0–0.3.4 wrote, once: Codex `config.toml` and Claude Code
@@ -275,20 +252,8 @@ anything that can be dry-run is dry-run first.
   v0.2 provider switches / direct cards reference them from your configs.
 - **Session import / export:** keep `.md` / `.html` / `.jsonl` import and export on the Sessions page (batch export included). Timeline & snapshot restore UI has been removed; account-sync still keeps its own pre-sync backups and one-click undo under Sync history.
 
-- **Cursor ⇄ Claude Code (0.2.6):** reads Cursor's editor DB (`User/globalStorage/state.vscdb`: `cursorDiskKV` `composerData:<id>` +
-  `bubbleId:<id>:<bubble>`, `composerHeaders`; `workspaceStorage/<hash>/workspace.json` for grouping), agent transcripts
-  (`~/.cursor/projects/*/agent-transcripts`) and `cursor-agent` CLI stores (`~/.cursor/chats/<md5(cwd)>/<id>/store.db`) strictly read-only
-  (`immutable=1` when Cursor is closed, `mode=ro` otherwise, prefix range queries) into a normalized mirror used for viewing, backups, timeline
-  and import. Cursor → Claude Code: text, tool calls/results as text (clipped), code/diffs as text, reasoning opt-in as text, images as
-  placeholders, injected context dropped; dry-run, ledger + hash-checked undo, idempotent update; verified in CI with `claude --resume`
-  for all three sources (`tools/verify_cursor.py`). Claude Code / Codex / dsh → Cursor is an exported Markdown context file (optionally in
-  `<project>/.cursor/sessionsync/`) that you @-mention in a new Cursor chat — writing into Cursor's DB is not done because the format is
-  undocumented and versioned, a chat spans three stores, new agent chats depend on opaque/encrypted `conversationState`/`agentKv` state,
-  and it cannot be verified without logging in.
 - **Font size & zoom (0.2.6):** larger default text (15px body, ≥12px labels), font size presets, 80–200% UI zoom (Ctrl+= / Ctrl+- / Ctrl+0,
   Ctrl+wheel), remembered; per-monitor DPI awareness on Windows; top nav collapses to icons when it doesn't fit.
-- **Fix (0.2.6):** dsh → Claude Code with "register in desktop list" crashed (`_desktop_entry() got an unexpected keyword argument 'prefix'`).
-- **Timeline growth curve (0.2.5):** total messages across all backed-up sessions per backup run (with per-app lines), draggable cursor.
 - **Account-switch false positive fixed (0.2.5):** a months-old `000005.ldb` in Claude Desktop's Local Storage still held another account's
   telemetry; whenever the current account's records were uploaded/compacted away, "newest record wins" picked the stale account and the
   watcher reported a switch (and later a switch back). Now: last-known desktop account guarded by timestamp, 2 consecutive stable reads,
@@ -296,24 +261,21 @@ anything that can be dry-run is dry-run first.
   there is nothing to sync.
 - **Account-sync backups:** safety copies before each sync and Sync history one-click undo stay on the Account sync page (not the old Timeline page). Config backup cleanup remains under Settings.
 
-- **Usage** (session-log based, request de-dup, cache tokens, costs "at API prices", "—" for unpriced models), **Model & API** (Claude Code
-  and Codex providers, keys in Windows Credential Manager, `apiKeyHelper` / `model_providers`, model list, mapping, connection test, backups
-  before every config write), **Diagnostics / Self-check** (pass / warn / fail with suggested fixes; runs on first launch).
+- **Usage** (session-log based, request de-dup, cache tokens, costs "at API prices", "—" for unpriced models), **Diagnostics / Self-check**
+  (pass / warn / fail with suggested fixes; runs on first launch).
 
-The original two features:
-
-1. **Bring back Claude Code sessions after switching accounts.** Claude Desktop keeps its session list per account/organization
-   folder (`claude-code-sessions/<account>/<org>/local_*.json`); after an account switch the new folder is empty although the
-   transcripts are still on disk. `cc-sessionsync sync` copies the missing entries into the current account's folder (Desktop or CLI
-   login, MSIX/Store install supported). It never deletes, keeps tombstoned (deleted) sessions deleted, backs up the target folder
-   first, and `restore` undoes a sync.
+The original feature, **bringing back Claude Code sessions after switching accounts:** Claude Desktop keeps its session list per account/organization
+folder (`claude-code-sessions/<account>/<org>/local_*.json`); after an account switch the new folder is empty although the
+transcripts are still on disk. `cc-sessionsync sync` copies the missing entries into the current account's folder (Desktop or CLI
+login, MSIX/Store install supported). It never deletes, keeps tombstoned (deleted) sessions deleted, backs up the target folder
+first, and `restore` undoes a sync.
 
 ## Command line
 
 ```bash
 cc-sessionsync                            # open the desktop window (= cc-sessionsync desktop)
 cc-sessionsync ui --port 8766 --no-browser  # local web UI only, no window
-cc-sessionsync status                     # current Desktop / CLI accounts, account folders, Codex thread count
+cc-sessionsync status                     # current Desktop / CLI accounts, account folders
 # ① fill in sessions after switching accounts
 cc-sessionsync sync --dry-run             # dry run: what would be added for Desktop and CLI
 cc-sessionsync sync                       # sync into the current Desktop account
@@ -325,9 +287,9 @@ cc-sessionsync restore 20261017-101500    # undo a sync (backed up first as well
 cc-sessionsync auto                       # foreground: auto sync while Desktop is closed (Ctrl+C to stop)
 # ② import / export sessions
 cc-sessionsync import <file-or-folder>            # preview import of .md / .html / .jsonl (add --apply to write)
-cc-sessionsync sessions export claude <id> --fmt md
+cc-sessionsync sessions export <id> --fmt md
 # ③ sessions (read-only on the CLI; rename / delete / restore in the window)
-cc-sessionsync sessions list [--agent claude|codex] [-n 50]
+cc-sessionsync sessions list [-n 50]
 cc-sessionsync sessions trash             # recycle bin
 cc-sessionsync sessions ops               # operation log
 cc-sessionsync usage [--full]             # usage summary
@@ -350,7 +312,6 @@ The CLI output stays in Chinese; the language setting applies to the window, tra
 | | Default | Override |
 |---|---|---|
 | Claude Code data | `~/.claude` | `CLAUDE_CONFIG_DIR` |
-| Codex data | `~/.codex` (or the Store Codex virtualized dir when only that has sessions) | `CODEX_HOME` |
 | Claude Desktop data | Windows `%APPDATA%\Claude`; Store (MSIX) `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`; macOS `~/Library/Application Support/Claude`; Linux `~/.config/Claude` | in Diagnostics |
 | Claude Desktop API mode (3P) | `%LOCALAPPDATA%\Claude-3p` (also the legacy and MSIX locations) | `CLAUDE_USER_DATA_DIR` |
 | This app's data | `~/.cc-sessionsync` | `CC_SESSIONSYNC_HOME` |

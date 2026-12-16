@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""找 Claude Code / Codex 命令行，在新终端里接着跑某个会话（「会话」页的「在终端继续」）。"""
+"""找 Claude Code 命令行，在新终端里接着跑某个会话（「会话」页的「在终端继续」）。"""
 from __future__ import annotations
 
 import glob
@@ -34,10 +34,6 @@ def claude_exe() -> str | None:
     return _exe_cached("claude", _claude_exe)
 
 
-def codex_exe() -> str | None:
-    return _exe_cached("codex", _codex_exe)
-
-
 def _claude_exe() -> str | None:
     p = os.environ.get("CLAUDE_CLI_PATH")
     if p and Path(p).exists():
@@ -55,51 +51,26 @@ def _claude_exe() -> str | None:
     return None
 
 
-def _codex_exe() -> str | None:
-    p = os.environ.get("CODEX_CLI_PATH")
-    if p and Path(p).exists():
-        return p
-    if os.name == "nt":
-        x = _newest(os.path.expandvars(r"%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe"))
-        if x:
-            return x
-    return shutil.which("codex")
-
-
-def session_cmd(tool: str, root: str, resume: str | None = None, prompt: str | None = None) -> list[str]:
-    """拼命令行：就用 Claude Code / Codex 自己的配置和登录，什么都不加。"""
-    exe = claude_exe() if tool == "claude" else codex_exe()
+def session_cmd(resume: str | None = None) -> list[str]:
+    """拼命令行：就用 Claude Code 自己的配置和登录，什么都不加。"""
+    exe = claude_exe()
     if not exe:
-        raise RuntimeError(f"找不到 {tool} 命令行（Claude Code / Codex 没装命令行版；可设 {'CLAUDE' if tool == 'claude' else 'CODEX'}_CLI_PATH）")
-    extra: list[str] = []
+        raise RuntimeError("找不到 claude 命令行（Claude Code 没装命令行版；可设 CLAUDE_CLI_PATH）")
     if resume and not re.match(r"^[A-Za-z0-9-]{6,80}$", resume):
         raise ValueError("会话号不对")
-    if tool == "claude":
-        cmd = [exe, *extra]
-        if resume:
-            cmd += ["--resume", resume]
-        if prompt is not None:
-            cmd += ["-p", prompt]
-    else:
-        if prompt is not None:
-            cmd = [exe, "exec", *(["resume", resume] if resume else []), "--skip-git-repo-check", *extra, prompt]
-        else:
-            cmd = [exe, *extra, "-C", root, *(["resume", resume] if resume else [])]
-    return cmd
+    return [exe, *(["--resume", resume] if resume else [])]
 
 
-def launch(tool: str, root: str, resume: str | None = None, dry: bool = False) -> dict:
+def launch(root: str, resume: str | None = None, dry: bool = False) -> dict:
     """开一个新终端窗口跑命令行会话（用户点了才开，是可见窗口）。dry=True 只返回命令行。"""
-    if tool not in ("claude", "codex"):
-        raise ValueError("只支持 claude / codex")
     if not Path(root).is_dir():
         raise ValueError("项目目录不存在")
-    cmd = session_cmd(tool, root, resume)
+    cmd = session_cmd(resume)
     shown = subprocess.list2cmdline(cmd) if os.name == "nt" else " ".join(cmd)
     if dry:
         return {"ok": True, "cmd": shown, "argv": cmd}
     env = dict(os.environ)
-    for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+    for k in ("CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
         env.pop(k, None)
     if os.name == "nt":
         subprocess.Popen(cmd, cwd=root, env=env, creationflags=0x00000010)        # CREATE_NEW_CONSOLE：用户要看的终端
@@ -116,6 +87,3 @@ def launch(tool: str, root: str, resume: str | None = None, dry: bool = False) -
 
 def _sh(a: str) -> str:
     return "'" + a.replace("'", "'\\''") + "'"
-
-
-# ---------------- 从 CC Switch 导入（只读） ----------------
