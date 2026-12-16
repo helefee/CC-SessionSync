@@ -1266,7 +1266,19 @@ function trApply(){
 $$("#trMode button").forEach(b => b.onclick = () => { TR.mode = b.dataset.m; store.set("ccss.trmode", TR.mode); TR.sel = null; treeRender(); trApply(); });
 
 // ---------- 顶部提示条（账号切换、新版本、排队中的任务）----------
-const ST = {seq: -1, upd: null, acct: [], jobs: 0, later: sessionStorage.getItem("ccss.later") || ""};
+const ST = {seq: -1, upd: null, acct: [], pndOff: new Set(), jobs: 0, later: sessionStorage.getItem("ccss.later") || ""};
+// 0.5.5：已检测到换号、在等桌面端 / 锁。哪一端换的、还差几个会话都写出来；两端换到同一个号只列一条
+const PND_WHO = {"claude-desktop": "Claude 桌面端", "claude-cli": "Claude Code 命令行"};
+const pndKey = (k, v) => `${k}:${v.id}:${v.at}`;      // 哪一次换号
+function pndList(){
+  const all = ST.pendingAcct || {}, d = all["claude-desktop"];
+  return Object.entries(all).filter(([k, v]) => v && v.label && !(k === "claude-cli" && d && d.id === v.id)).map(([k, v]) => {
+    const ph = v.phase || v.reason || "", who = PND_WHO[k] || k;
+    if (ph === "waiting_desktop") return {k, v, title: `已检测到 ${who} 账号切换为 ${v.label}，等待 Claude 桌面端退出后再同步`, text: `${v.need ? `还差 ${v.need} 个会话。` : ""}Claude 桌面端还开着，退出后会自动补上`};
+    if (ph === "waiting_lock") return {k, v, title: `已检测到 ${who} 账号切换为 ${v.label}，等待同步锁释放`, text: "另一轮自动同步还在进行，稍后会继续"};
+    return ph === "detected" ? {k, v, title: `已检测到 ${who} 账号切换为 ${v.label}，准备自动同步`, text: "正在排队自动同步。"} : null;
+  }).filter(Boolean);
+}
 function renderBans(){
   const out = [];
   const u = ST.upd;
@@ -1276,22 +1288,9 @@ function renderBans(){
   for (const a of ST.acct)
     out.push(`<div class="ban warn" data-ak="${esc(a.k)}">${ic("users")}<div class="tx"><b>${esc(a.title)}</b>：${a.old != null && a.new != null ? `${acm(a.old_rid, a.old)} → ${acm(a.new_rid, a.new)} ${eyeB()}` : esc(a.text)}</div>
       <div class="acts"><button class="primary" data-a="sync">立即同步</button><button data-a="open">打开</button><button class="ghost" data-a="x" title="知道了">${ic("x")}</button></div></div>`);
-  // 0.5.5：已检测到换号、在等桌面端 / 锁 — 粘性提示，避免误以为「检查不到」
-  for (const [pk, pd] of Object.entries(ST.pendingAcct || {})) {
-    if (!pd || !pd.label) continue;
-    const phase = pd.phase || pd.reason || "";
-    if (phase !== "waiting_desktop" && phase !== "waiting_lock" && phase !== "detected") continue;
-    const title = phase === "waiting_desktop"
-      ? `已检测到账号切换为 ${pd.label}，等待 Claude 桌面端退出后再同步`
-      : phase === "waiting_lock"
-        ? `已检测到账号切换为 ${pd.label}，等待同步锁释放`
-        : `已检测到账号切换为 ${pd.label}，准备自动同步`;
-    const text = phase === "waiting_desktop"
-      ? "账号切换已经认出（不是没检查到）；Claude 桌面端还开着，关掉后会自动把别的账号的会话同步过来。"
-      : phase === "waiting_lock" ? "另一轮自动同步还在进行，稍后会继续。" : "正在排队自动同步。";
-    out.push(`<div class="ban warn" data-pk="${esc(pk)}">${ic("users")}<div class="tx"><b>${esc(title)}</b><div class="dim">${esc(text)}</div></div>
-      <div class="acts"><button class="primary" data-pnd="open">打开账号同步</button><button class="ghost" data-pnd="x" title="知道了">${ic("x")}</button></div></div>`);
-  }
+  for (const x of pndList().filter(x => !x.v.muted && !ST.pndOff.has(pndKey(x.k, x.v))))
+    out.push(`<div class="ban warn" data-pk="${esc(x.k)}">${ic("users")}<div class="tx"><b>${esc(x.title)}</b><div class="dim">${esc(x.text)}</div></div>
+      <div class="acts"><button class="primary" data-pnd="open">打开账号同步</button><button class="ghost" data-pnd="x" title="知道了，这次换号不再提示">${ic("x")}</button></div></div>`);
   const lg = ST.legacy;                     // 0.3.5：供应商功能拿掉后，第一次启动把配置恢复原样 → 提示一次
   if (lg) out.unshift(`<div class="ban acc" id="banLegacy">${ic("check")}<div class="tx"><b>供应商功能已移除，已把 Codex / Claude Code 配置恢复原样</b>
       <ul class="lglist">${(lg.done || []).slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${(lg.done || []).length > 8 ? `<li class="dim">还有 ${lg.done.length - 8} 项…</li>` : ""}</ul>
@@ -1324,7 +1323,11 @@ function renderBans(){
   });
   $$("#bans [data-pnd]").forEach(b => b.onclick = () => {
     const box = b.closest("[data-pk]"), k = box && box.dataset.pk;
-    if (b.dataset.pnd === "x") { if (k && ST.pendingAcct) delete ST.pendingAcct[k]; renderBans(); return; }
+    if (b.dataset.pnd === "x") {            // 记到后台：不然下次轮询又冒出来
+      const id = ((ST.pendingAcct || {})[k] || {}).id;
+      for (const [pk, v] of Object.entries(ST.pendingAcct || {})) if (v.id === id) { ST.pndOff.add(pndKey(pk, v)); api("/api/watch/mute", {k: pk, id: v.id}).catch(() => {}); }
+      return renderBans();
+    }
     go("sync");
   });
   $$("#bans [data-fm]").forEach(b => b.onclick = async () => { if (b.dataset.fm === "diag") return goTo("diag", {fmt: 1});
@@ -1929,15 +1932,7 @@ R.sync = async () => {
   $("#sySwitch").onchange = e => saveSetting({claude_auto_sync_on_account_switch: e.target.checked});
   syHist($("#syHist"));
   (function syPendPaint(){ const el = $("#syPend"); if (!el) return;
-    const pend = ST.pendingAcct || {}; const rows = Object.entries(pend).filter(([,v]) => v && v.label);
-    if (!rows.length) { el.innerHTML = ""; return; }
-    el.innerHTML = rows.map(([k,v]) => {
-      const ph = v.phase || v.reason || "";
-      const msg = ph === "waiting_desktop" ? `已检测到账号切换为 ${esc(v.label)}，等待 Claude 桌面端退出后再同步`
-        : ph === "waiting_lock" ? `已检测到账号切换为 ${esc(v.label)}，等待同步锁释放`
-        : `已检测到账号切换为 ${esc(v.label)}，准备自动同步`;
-      return `<div class="miss">${ic("users")} ${msg}</div>`;
-    }).join("");
+    el.innerHTML = pndList().map(x => `<div class="miss">${ic("users")} ${esc(x.title)}${x.v.need ? `（还差 ${x.v.need} 个会话）` : ""}</div>`).join("");
   })();
 };
 function syBtn(){ const g = $("#syGo"), n = $("#sySelN"), all = SY.sel.size === (SY.byN ? SY.byN.size : -1); if (n) n.textContent = SY.sel.size;

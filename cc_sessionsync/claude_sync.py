@@ -1807,6 +1807,24 @@ def auto_tick(now: float | None = None, force: bool = False, debounce: float = 2
         return None
 
 
+def _switch_plan(source: str) -> tuple[str, dict, list]:
+    """换号同步要用的计划：（来源, plan() 的结果, 要补的——去掉自动同步里跳过的）。只算，不写会话文件。"""
+    forget()
+    src = default_source() if source == "desktop" else source
+    p = plan(source=src)
+    skip = set(_skip_load().get(p["target"]["key"], [])) if p.get("ok") else set()
+    return src, p, [a for a in p.get("add") or [] if a["name"] not in skip]
+
+
+def switch_need(source: str = "desktop") -> int | None:
+    """换到的新号现在还差几个会话（要补的 + 要刷新的）；认不出账号 / 算不出来返回 None。桌面端开着也能算。"""
+    try:
+        _, p, add = _switch_plan(source)
+    except Exception:
+        return None
+    return len(add) + len(p.get("update") or []) if p.get("ok") else None
+
+
 def switch_sync(source: str = "desktop", now: float | None = None) -> dict:
     """0.5.3：检测到 Claude 账号切换后做一次同步（设置 claude_auto_sync_on_account_switch，缺省开）。
     和「立即同步」/ 自动同步是同一套：plan() 算出新号缺的 → run() 先整个备份目标文件夹、只补缺的（同名已有就跳过，不覆盖、不删）、
@@ -1825,13 +1843,9 @@ def switch_sync(source: str = "desktop", now: float | None = None) -> dict:
     if running:
         return {"state": "wait", "why": "running"}
     try:
-        forget()
-        src = default_source() if source == "desktop" else source
-        p = plan(source=src)
+        src, p, add = _switch_plan(source)
         if not p.get("ok"):
             return {"state": "error", "error": p.get("error") or "认不出当前账号"}
-        skip = set(_skip_load().get(p["target"]["key"], []))
-        add = [a for a in p["add"] if a["name"] not in skip]
         acct = _short(p["target"]["key"].partition("/")[0])
         if not (add or p["update"]):
             _switch_handled(p)

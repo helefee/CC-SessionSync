@@ -143,7 +143,7 @@ def tray_state(since: int = -1) -> dict:
             "sync_prog": claude_sync.progress(),
             "attention": any(e["kind"] == "account" and time.time() - e["time"] < 600
                              and not (watch.handled_since().get(e.get("who")) or 0) >= e["time"] for e in events.recent(10))
-                        or any((v or {}).get("phase") in ("detected", "waiting_desktop", "waiting_lock") for v in (wst.get("pending") or {}).values())}
+                        or any((v or {}).get("phase") in ("detected", "waiting_desktop", "waiting_lock") and not v.get("muted") for v in (wst.get("pending") or {}).values())}
 
 
 def api_brief() -> dict:
@@ -578,6 +578,9 @@ class H(BaseHTTPRequestHandler):
             return dict(r, text=selfcheck.text(r))
         if p == "/api/reveal":
             return _reveal(b.get("path") or "")
+        if p == "/api/watch/mute":                # 「等待同步」提示条点了「知道了」
+            from . import watch
+            return {"ok": watch.mute(str(b.get("k") or ""), b.get("id"))}
         if p == "/api/legacy/seen":
             from . import legacy
             return legacy.seen()
