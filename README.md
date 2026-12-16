@@ -29,7 +29,7 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.2.2/cc_sessionsync-0.2.2-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.5.8/cc_sessionsync-0.5.8-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
