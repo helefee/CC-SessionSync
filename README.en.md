@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.5.8/cc_sessionsync-0.5.8-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.0/cc_sessionsync-0.6.0-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -58,7 +58,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
 
-## Claude Code only (after 0.5.8)
+## Claude Code only (0.6.0)
 
 The app now only does Claude Code session sync, session management and usage statistics. **Everything for other apps has been removed:** listing,
 viewing, importing, exporting, usage and detection for Codex, DeepSeek Harness, Cursor, OpenCode, ZCode and Antigravity, and the per-app chat
