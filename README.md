@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.5.8/cc_sessionsync-0.5.8-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.0/cc_sessionsync-0.6.0-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -40,7 +40,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
 
-### 只保留 Claude Code（0.5.8 之后）
+### 只保留 Claude Code（0.6.0）
 
 只做 Claude Code 的会话同步、会话管理和用量统计。**其他应用的功能都拿掉了**：Codex、DeepSeek Harness、Cursor、OpenCode、ZCode、Antigravity
 的会话列表、查看、导入、导出、用量和检测，以及「对话气泡跟着应用换样式」。
