@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""端到端验证：造一个 Codex 对话 → 写成 Claude Code 会话 → 真的 Claude Code 命令行 `claude --resume` 打开它。
+"""端到端验证：造一段 Claude Code 会话的 jsonl → 用本程序导入成新会话 → 真的 Claude Code 命令行 `claude --resume` 打开它。
 
-全部在临时目录里（HOME / CLAUDE_CONFIG_DIR / CODEX_HOME 都指过去），Claude Code 连的是本机的假 API（tools/mock_anthropic.py），
+全部在临时目录里（HOME / CLAUDE_CONFIG_DIR 都指过去），Claude Code 连的是本机的假 API（tools/mock_anthropic.py），
 不联网、不用登录、不花额度。检查：
-  1. 用库把 Codex rollout 写成 Claude Code 会话后，claude -p --resume 能打开（退出码 0、拿到假 API 的回复）；
-  2. 发给 API 的历史消息里真有原内容（用户原话、助手回复、工具摘要）；
+  1. 导入 .jsonl 得到的新会话，claude -p --resume 能打开（退出码 0、拿到假 API 的回复）；
+  2. 发给 API 的历史消息里真有原内容（用户原话、助手回复、工具调用和结果）；
   3. Claude Code 把新的一轮接着写进了同一个会话文件（以后还能接着 resume）；
   4. 「导出 .md / .html → 导入」得到的新会话也都能 resume，历史里带着原来的内容。
 
@@ -20,13 +20,38 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests"))
-from codex_fixture import rollout  # noqa: E402
 
 MARK = "VERIFY-MARKER-7f3a"
+
+
+def transcript(cwd: str) -> str:
+    """一段两轮、带工具调用的 Claude Code 会话（字段和 Claude Code 自己写的一样，内容是编的）。"""
+    sid, t, parent, out = str(uuid.uuid4()), datetime(2026, 10, 15, 8, 0, tzinfo=timezone.utc), None, []
+
+    def add(kind, content, **kw):
+        nonlocal t, parent
+        t += timedelta(seconds=10)
+        u = str(uuid.uuid4())
+        msg = {"role": kind, "content": content}
+        if kind == "assistant":
+            msg.update(id="msg_" + u[:12], type="message", model="claude-sonnet-4-5", stop_reason="end_turn", stop_sequence=None,
+                       usage={"input_tokens": 10, "output_tokens": 5})
+        out.append(dict({"type": kind, "uuid": u, "parentUuid": parent, "isSidechain": False, "userType": "external", "sessionId": sid, "cwd": cwd,
+                         "version": "2.1.0", "gitBranch": "", "timestamp": t.isoformat(timespec="milliseconds").replace("+00:00", "Z"), "message": msg}, **kw))
+        parent = u
+    add("user", f"登录页点了没反应，帮我看看（{MARK}）")
+    add("assistant", [{"type": "text", "text": "先跑一下测试。"},
+                      {"type": "tool_use", "id": "toolu_verify1", "name": "Bash", "input": {"command": "npm test -- login", "description": "跑登录测试"}}])
+    add("user", [{"type": "tool_result", "tool_use_id": "toolu_verify1", "content": "FAIL src/login.test.tsx"}])
+    add("assistant", [{"type": "text", "text": "修好了：onSubmit 没绑上。"}])
+    add("user", "再加个单测")
+    add("assistant", [{"type": "text", "text": "加好了 login.test.tsx。"}])
+    return "\n".join(json.dumps(x, ensure_ascii=False) for x in out) + "\n"
 
 
 def main() -> int:
@@ -46,23 +71,16 @@ def main() -> int:
                CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", DISABLE_AUTOUPDATER="1", DISABLE_TELEMETRY="1",
                PYTHONPATH=str(ROOT))
     (T / "procs.json").write_text("[]")
-    path, tid = rollout(H / ".codex", str(proj), title="验证用的 Codex 对话", secret_marker=MARK)
+    src = T / "from-elsewhere.jsonl"
+    src.write_text(transcript(str(proj)), encoding="utf-8")
     nw = 0x08000000 if os.name == "nt" else 0
-    # 会话转换 CLI 已移除：用库把 Codex rollout 写成 Claude Code 会话（与时间线恢复同一套 builder）
-    env["CCSS_VERIFY_CODEX"] = str(path)
+    env["CCSS_VERIFY_SRC"] = str(src)
     helper0 = (
-        "import json, uuid, os\n"
-        "from pathlib import Path\n"
-        "from cc_sessionsync import codex_import as CI\n"
-        "p = Path(os.environ['CCSS_VERIFY_CODEX'])\n"
-        "sid = str(uuid.uuid4())\n"
-        "b = CI.build(p, sid, CI.claude_version(), title='验证用的 Codex 对话')\n"
-        "cwd = CI.norm_cwd(b.get('cwd')) or str(Path.home())\n"
-        "pdir = CI.claude_home() / 'projects' / CI.project_slug(cwd)\n"
-        "pdir.mkdir(parents=True, exist_ok=True)\n"
-        "f = pdir / f'{sid}.jsonl'\n"
-        "f.write_text('\\n'.join(json.dumps(r, ensure_ascii=False) for r in b['records']) + '\\n', encoding='utf-8')\n"
-        "print('JSON' + json.dumps({'sid': sid, 'file': str(f)}))\n"
+        "import json, os\n"
+        "from cc_sessionsync import exports as E\n"
+        "im = E.import_files([os.environ['CCSS_VERIFY_SRC']], None, False, False)\n"
+        "assert im['ok'], im\n"
+        "print('JSON' + json.dumps({'sid': im['made'][0]['id'], 'file': im['made'][0]['file']}))\n"
     )
     r0 = subprocess.run([sys.executable, "-c", helper0], env=env, capture_output=True, text=True, encoding="utf-8", creationflags=nw)
     print(r0.stdout[-800:], r0.stderr[-800:])
@@ -71,7 +89,7 @@ def main() -> int:
         if line.startswith("JSON"):
             made0 = json.loads(line[4:])
     if not made0:
-        print("FAIL build Claude session from Codex rollout")
+        print("FAIL import the .jsonl as a new Claude Code session")
         return 1
     sid, jf = made0["sid"], Path(made0["file"])
     n0 = len(jf.read_text(encoding="utf-8").splitlines())
@@ -103,7 +121,7 @@ def main() -> int:
             blob = json.dumps(msgs, ensure_ascii=False)
             roles = [m["role"] for m in msgs]
             print(f"API request: {len(msgs)} messages, roles {roles[:12]}{'…' if len(roles) > 12 else ''}")
-            for want in (MARK, "修好了：onSubmit", "npm test -- login", "Begin Patch", "加好了 login.test.tsx", "上一步做了什么"):
+            for want in (MARK, "修好了：onSubmit", "npm test -- login", "FAIL src/login.test.tsx", "加好了 login.test.tsx", "上一步做了什么"):
                 if want not in blob:
                     fails.append(f"missing in API history: {want}")
             if roles.count("assistant") < 2:
@@ -117,7 +135,7 @@ def main() -> int:
                             encoding="utf-8", timeout=180, stdin=subprocess.DEVNULL, creationflags=nw)
         if c2.returncode != 0 or "MOCK-OK" not in c2.stdout:
             fails.append("second resume failed")
-        # 4. 导出 / 导入出来的新会话也能 resume（时间线恢复已移除）
+        # 4. 导出 .md / .html 再导入的新会话也能 resume
         helper = (
             "import json,sys\n"
             "from cc_sessionsync import exports as E\n"
@@ -135,7 +153,7 @@ def main() -> int:
             if line.startswith("JSON"):
                 made = json.loads(line[4:])
         if not made:
-            fails.append("restore / import helper failed: " + (h.stderr or h.stdout)[-800:])
+            fails.append("export / import helper failed: " + (h.stderr or h.stdout)[-800:])
         for kind, nsid in made.items():
             before = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
             c3 = subprocess.run([claude, "-p", "接着说", "--resume", nsid], cwd=proj, env=env, capture_output=True, text=True,

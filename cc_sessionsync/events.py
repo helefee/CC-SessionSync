@@ -4,12 +4,11 @@
 事件：{"seq", "time", "kind", "title", "text", "open"}；kind：
     auto-sync     自动同步补了会话
     job           排队等桌面端退出的活做完了 / 失败了
-    import        Codex 对话导入完成
-    account       检测到 Claude Code / Codex 账号切换（watch.py）
+    account       检测到 Claude 账号切换（watch.py）
     update        有新版本
     backup        会话自动备份完成（只在有新内容时）
     selfcheck     自检有失败项
-    format        有应用的存储格式变了，会话读不全（formats.py，同样的问题只提醒一次）
+    format        会话记录的存储格式变了，会话读不全（formats.py，同样的问题只提醒一次）
 """
 from __future__ import annotations
 

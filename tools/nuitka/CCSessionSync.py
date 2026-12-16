@@ -1,7 +1,7 @@
 # Entry point for the Nuitka build of CCSessionSync.exe (Windows installer version; structure ported from CC Msg).
 #   CCSessionSync.exe                -> desktop window (same as: cc-sessionsync desktop)
 #   CCSessionSync.exe --port 8799    -> desktop window on another port
-#   CCSessionSync.exe <subcommand>   -> same subcommands as cc-sessionsync (status, sync, codex, sessions, selfcheck, key, ...)
+#   CCSessionSync.exe <subcommand>   -> same subcommands as cc-sessionsync (status, sync, sessions, selfcheck, key, ...)
 import sys
 
 from cc_sessionsync.cli import main

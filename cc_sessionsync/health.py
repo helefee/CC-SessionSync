@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """更新后的启动自检（0.4.2）：安装程序装完新版本、打开它之前先跑 `CCSessionSync.exe health`。
-不开窗口、不动数据：程序文件和清单一致、要用的模块都能加载（窗口、托盘、会话、转换…）、本机服务能起来并回应。
+不开窗口、不动数据：程序文件和清单一致、要用的模块都能加载（窗口、托盘、会话…）、本机服务能起来并回应。
 通过 → 退出码 0；不通过 / 卡住超时 → 非 0，安装程序就把上一个版本换回来（见 installer/CCSessionSync.iss）。"""
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from pathlib import Path
 from . import __version__
 
 MODULES = ("cc_sessionsync.ui", "cc_sessionsync.i18n", "cc_sessionsync.sessions", "cc_sessionsync.listcache", "cc_sessionsync.update",
-           "cc_sessionsync.selfcheck", "cc_sessionsync.tray", "cc_sessionsync.desktop", "sqlite3", "ssl", "zstandard", "yaml", "tomlkit")
+           "cc_sessionsync.selfcheck", "cc_sessionsync.tray", "cc_sessionsync.desktop", "sqlite3", "ssl", "tomlkit")
 
 
 def run(timeout: float = 40, out: str | None = None, fail: bool = False) -> int:

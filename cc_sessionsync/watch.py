@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""账号切换检测：看 Claude 桌面端（Local Storage 里的当前账号）、Claude Code 命令行（.claude.json 的 oauthAccount）、
-Codex（auth.json 的 ChatGPT 账号 + config.toml 的 model_provider）有没有变。
+"""账号切换检测：看 Claude 桌面端（Local Storage 里的当前账号）、Claude Code 命令行（.claude.json 的 oauthAccount）
+有没有变。
 
 信号（0.5.5 起补齐）：
 - ~/.claude.json 与 CLAUDE_CONFIG_DIR/.claude.json（设了环境变量时优先，文件尚未出现也盯着）
@@ -27,12 +27,12 @@ from pathlib import Path
 
 from . import events, paths
 
-STATE = {"claude-desktop": None, "claude-cli": None, "codex": None, "last": [], "error": None, "handled": {}, "notes": [], "pending": {},
+STATE = {"claude-desktop": None, "claude-cli": None, "last": [], "error": None, "handled": {}, "notes": [], "pending": {},
          "detect": {}, "cred": None}
 _cand: dict[str, tuple] = {}
 _sig: dict[str, tuple] = {}
 _force: set[str] = set()
-NAMES = {"claude-desktop": "Claude 桌面端", "claude-cli": "Claude Code 命令行", "codex": "Codex"}
+NAMES = {"claude-desktop": "Claude 桌面端", "claude-cli": "Claude Code 命令行"}
 
 # 完整账号（邮箱 / 名字 / 组织）只放在本进程内存里，给「显示完整账号」用；不写文件、不进事件。
 FULL: dict[str, dict] = {}
@@ -158,36 +158,6 @@ def _read_claude_desktop() -> dict | None:
     return {"id": d["key"], "label": mask_email(d.get("email")) or a[:8], "rid": a, "mode": "1p", "seen": d.get("seen")}
 
 
-def _read_codex() -> dict | None:
-    import base64
-    h = paths.CODEX_HOME
-    prov = "openai"
-    try:
-        from . import _toml as tomllib
-        prov = str(tomllib.loads((h / "config.toml").read_text(encoding="utf-8")).get("model_provider") or "openai")
-    except Exception:
-        pass
-    acct, email, mode, cname = None, None, None, None
-    try:
-        a = json.loads((h / "auth.json").read_text(encoding="utf-8"))
-        mode = a.get("auth_mode")
-        t = a.get("tokens") or {}
-        acct = t.get("account_id")
-        part = (t.get("id_token") or "").split(".")[1] if t.get("id_token") else ""
-        if part:
-            claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-            email = claims.get("email")
-            cname = claims.get("name")
-        elif a.get("OPENAI_API_KEY"):
-            mode = mode or "apikey"
-    except Exception:
-        pass
-    who = mask_email(email) or ((acct or "")[:8] if acct else ("API key" if mode == "apikey" else "未登录"))
-    rid = f"codex:{acct or mode or ''}|{prov}"
-    _keep(rid, email and f"{email} · {prov}", cname, None)
-    return {"id": f"{acct or mode or ''}|{prov}", "label": f"{who} · {prov}", "rid": rid}
-
-
 def _sources():
     from . import claude_sync
     try:
@@ -206,8 +176,7 @@ def _sources():
         cli_files.extend([cj, cj.parent])
     desk_files = ([ldb, ldb.parent] if ldb else []) + cfg
     return {"claude-desktop": (desk_files, _read_claude_desktop),
-            "claude-cli": (cli_files, _read_claude_cli),
-            "codex": ([paths.CODEX_HOME / "auth.json", paths.CODEX_HOME / "config.toml", paths.CODEX_HOME], _read_codex)}
+            "claude-cli": (cli_files, _read_claude_cli)}
 
 
 def _state_file() -> Path:
@@ -230,7 +199,7 @@ def _load() -> None:
         if isinstance(j.get(k), dict) and j[k].get("id") is not None and STATE.get(k) is None:
             STATE[k] = j[k]
     STATE["handled"] = j.get("handled") or {}
-    STATE["pending"] = {k: v for k, v in (j.get("pending") or {}).items() if k in ("claude-desktop", "claude-cli") and isinstance(v, dict)}
+    STATE["pending"] = {k: v for k, v in (j.get("pending") or {}).items() if k in NAMES and isinstance(v, dict)}
 
 
 def _save() -> None:
@@ -248,7 +217,7 @@ def _save() -> None:
 def mark_handled(key: str | None = None, source: str | None = None) -> list[str]:
     _load()
     out = []
-    for k in ("claude-desktop", "claude-cli"):
+    for k in NAMES:
         cur = STATE.get(k)
         if not cur:
             continue
@@ -261,8 +230,6 @@ def mark_handled(key: str | None = None, source: str | None = None) -> list[str]
 
 
 def _nothing_to_sync(k: str) -> bool:
-    if not k.startswith("claude"):
-        return False
     try:
         from . import claude_sync
         claude_sync.forget()
@@ -270,22 +237,6 @@ def _nothing_to_sync(k: str) -> bool:
         return bool(p.get("ok")) and not p.get("add") and not p.get("update")
     except Exception:
         return False
-
-
-_SELF: dict = {}
-SELF_WINDOW = 90
-
-
-def note_self(client: str) -> None:
-    _SELF["codex" if client == "codex" else "claude-cli"] = time.time()
-
-
-def _split_codex(i: str) -> tuple:
-    acct, _, prov = (i or "").rpartition("|")
-    return acct, prov
-
-
-OWN_PROVIDERS = ("cc-route",)
 
 
 def _ts(x: str) -> float:
@@ -398,13 +349,6 @@ def tick(now: float | None = None, stable: float | None = None) -> list[dict]:
             else:
                 _set_reason(k, "stable", id=v.get("id"), label=v.get("label"))
             continue
-        if k == "codex":
-            (a0, p0), (a1, p1) = _split_codex(cur["id"]), _split_codex(v["id"])
-            if a0 == a1 and (p0 in OWN_PROVIDERS or p1 in OWN_PROVIDERS or now - _SELF.get(k, 0) < SELF_WINDOW):
-                _cand.pop(k, None)
-                STATE[k] = v
-                _save()
-                continue
         mode_switch = (cur.get("mode") or "1p") != (v.get("mode") or "1p")
         if not mode_switch and v.get("seen") and cur.get("seen") and _ts(v["seen"]) <= _ts(cur["seen"]):
             _cand.pop(k, None)
@@ -434,8 +378,7 @@ def tick(now: float | None = None, stable: float | None = None) -> list[dict]:
             title = f"检测到 {NAMES[k]} 已登出"
             text = f"{old['label']} → 未登录"
         else:
-            prov_only = k == "codex" and _split_codex(old["id"])[0] == _split_codex(v["id"])[0]
-            title = f"检测到 {NAMES[k]} 供应商已切换" if prov_only else f"检测到 {NAMES[k]} 账号已切换"
+            title = f"检测到 {NAMES[k]} 账号已切换"
             text = f"{old['label']} → {v['label']}"
         _set_reason(k, "login" if is_login else ("logout" if is_logout else "confirmed"),
                     old=old.get("label"), new=v.get("label"), new_id=v.get("id"))
@@ -443,7 +386,7 @@ def tick(now: float | None = None, stable: float | None = None) -> list[dict]:
             STATE["notes"] = (STATE.get("notes", []) + [{"time": now, "who": k, "text": text}])[-10:]
             _save()
             continue
-        if not mode_switch and k.startswith("claude") and _auto_on():
+        if not mode_switch and _auto_on():
             STATE.setdefault("pending", {})[k] = {"id": v["id"], "label": v["label"], "old": old["label"], "at": now,
                                                    "phase": "detected", "reason": "detected"}
             STATE["notes"] = (STATE.get("notes", []) + [{"time": now, "who": k, "text": text + "：自动同步"}])[-10:]
@@ -455,7 +398,7 @@ def tick(now: float | None = None, stable: float | None = None) -> list[dict]:
             _save()
             continue
         ev = events.add("account", title, text,
-                        {"page": "sync", "account_switch": k} if k.startswith("claude") else {"page": "sessions", "account_switch": k},
+                        {"page": "sync", "account_switch": k},
                         who=k, old=old["label"], new=v["label"], old_rid=old.get("rid", ""), new_rid=v.get("rid", ""),
                         mode_switch=mode_switch, new_id=v["id"], login=is_login)
         STATE["last"] = (STATE["last"] + [ev])[-10:]

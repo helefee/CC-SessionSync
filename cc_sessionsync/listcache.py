@@ -4,7 +4,7 @@
 1. 文件头缓存（磁盘）：每个会话文件按（修改时间, 大小）记住列表要用的几样东西（第一句话、目录、标题……），
    重开程序时没改过的文件不用再打开读。存在 ~/.cc-sessionsync/cache/heads-v1.json；条数有上限，删掉的文件下次整理时去掉。
 2. 会话列表快照（磁盘）：上次的完整列表。刚启动时先把它给界面（马上能看），同时在后台按缓存增量刷新，刷新好了界面再换上新的。
-   存在 ~/.cc-sessionsync/cache/sessions-list.json。
+   存在 ~/.cc-sessionsync/cache/sessions-list-v2.json（老的 sessions-list.json 里还有其他应用的会话，不用了，顺手删掉）。
 两样都可以随时删，删了只是第一次慢一点。
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ def heads_file() -> Path:
 
 
 def list_file() -> Path:
-    return cache_dir() / "sessions-list.json"
+    return cache_dir() / "sessions-list-v2.json"
 
 
 def _atomic(f: Path, data: bytes) -> None:
@@ -126,6 +126,7 @@ def snapshot_write(data: bytes) -> None:
     """上次回给界面的会话列表（已经打过码的 JSON），下次启动先给它。"""
     try:
         _atomic(list_file(), data)
+        (cache_dir() / "sessions-list.json").unlink(missing_ok=True)
     except OSError:
         pass
 

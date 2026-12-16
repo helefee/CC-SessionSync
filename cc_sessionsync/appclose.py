@@ -30,7 +30,7 @@ import uuid
 from pathlib import Path
 
 NOWIN = 0x08000000 if os.name == "nt" else 0
-APP = {"claude": "Claude", "codex": "Codex", "opencode": "OpenCode", "zcode": "ZCode"}
+APP = {"claude": "Claude"}
 WAIT = 15.0          # 正常关闭最多等多久，再问要不要强制结束
 TAIL = 5.0           # 退干净后再等一会儿（退出时写盘有个尾巴）
 LAUNCH_WAIT = 30.0   # 重新打开后最多等多久确认它起来了
@@ -260,39 +260,23 @@ def _pkg_family(pkg_full: str) -> tuple[str | None, str | None]:
 
 
 def is_app(kind: str, p: dict, win: bool) -> bool:
+    if kind != "claude":
+        return False
     exe = (p.get("exe") or "").lower().replace("/", "\\")
-    name = (p.get("name") or "").lower()
-    if kind == "claude":
-        # 桌面端：商店版在 WindowsApps\Claude_…，安装版在 AnthropicClaude；Claude Code 命令行（…\claude-code\…）不算
-        if not win:
-            return "/claude.app/contents/macos/claude" in (p.get("exe") or "").lower()
-        return name == "claude.exe" and "claude-code" not in exe and ("\\windowsapps\\claude_" in exe or "anthropicclaude" in exe)
-    if kind == "codex":
-        if not win:
-            return "codex.app/contents/macos" in (p.get("exe") or "").lower() or "app-server" in (p.get("cmd") or "")
-        return ("openai.codex" in exe and name in ("chatgpt.exe", "codex.exe")) or (name == "codex.exe" and "app-server" in (p.get("cmd") or ""))
-    if kind == "opencode":
-        # 桌面版 OpenCode.exe 和它带的 opencode-cli.exe（后台服务 / 终端版）都开着库，都算
-        if not win:
-            return name in ("opencode", "opencode-cli") or "/opencode.app/contents/macos" in (p.get("exe") or "").lower()
-        return name in ("opencode.exe", "opencode-cli.exe")
-    if kind == "zcode":
-        if not win:
-            return name == "zcode" or "/zcode.app/contents/macos" in (p.get("exe") or "").lower()
-        return name == "zcode.exe"
-    return False
+    # 桌面端：商店版在 WindowsApps\Claude_…，安装版在 AnthropicClaude；Claude Code 命令行（…\claude-code\…）不算
+    if not win:
+        return "/claude.app/contents/macos/claude" in (p.get("exe") or "").lower()
+    return (p.get("name") or "").lower() == "claude.exe" and "claude-code" not in exe and ("\\windowsapps\\claude_" in exe or "anthropicclaude" in exe)
 
 
 def is_cli(kind: str, p: dict, win: bool) -> bool:
-    """命令行会话（Claude Code 的 claude / Codex 的 codex），不是桌面端本身。"""
-    if is_app(kind, p, win):
+    """命令行会话（Claude Code 的 claude），不是桌面端本身。"""
+    if kind != "claude" or is_app(kind, p, win):
         return False
     name = (p.get("name") or "").lower()
     name = name[:-4] if name.endswith(".exe") else name
     cmd = (p.get("cmd") or "").lower()
-    if kind == "claude":
-        return name == "claude" or (name in ("node", "bun") and ("claude-code" in cmd or "@anthropic-ai" in cmd))
-    return name == "codex" and "app-server" not in cmd
+    return name == "claude" or (name in ("node", "bun") and ("claude-code" in cmd or "@anthropic-ai" in cmd))
 
 
 def _tree(procs: list[dict], roots: set) -> set:
@@ -324,7 +308,7 @@ def launch_info(kind: str, procs: list[dict]) -> dict | None:
     s = SYS()
     ids = {p["pid"] for p in procs}
     main = [p for p in procs if p.get("ppid") not in ids] or procs
-    exe = next((p["exe"] for p in main if p.get("exe") and (p.get("name") or "").lower() != "codex.exe"), None) or \
+    exe = next((p["exe"] for p in main if p.get("exe")), None) or \
         next((p["exe"] for p in procs if p.get("exe")), None)
     if not exe:
         return None
@@ -394,7 +378,7 @@ def verify(kind: str, timeout: float | None = None) -> bool:
 
 def plan(kind: str) -> dict:
     if kind not in APP:
-        raise ValueError("kind 只能是 claude / codex")
+        raise ValueError("kind 只能是 claude")
     from . import apps
     s = SYS()
     ps = s.snap()
@@ -438,7 +422,7 @@ def view(rid: str) -> dict:
 def start(kind: str, job_ids: list | None = None) -> dict:
     from . import apps
     if kind not in APP:
-        raise ValueError("kind 只能是 claude / codex")
+        raise ValueError("kind 只能是 claude")
     with _LK:
         if _active(kind):
             raise ValueError(f"已经在关闭 {APP[kind]} 了")

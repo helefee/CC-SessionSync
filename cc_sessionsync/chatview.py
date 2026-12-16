@@ -137,55 +137,6 @@ def _claude_line(d: dict, A: _Acc, sidechain: bool) -> None:
             A.add(e)
 
 
-def _codex_out(o) -> tuple[str, bool]:
-    if isinstance(o, dict):
-        o = o.get("content") or o.get("output") or json.dumps(o, ensure_ascii=False)
-    s = o if isinstance(o, str) else json.dumps(o, ensure_ascii=False)
-    err = False
-    try:
-        j = json.loads(s)
-        if isinstance(j, dict):
-            code = (j.get("metadata") or {}).get("exit_code")
-            err = isinstance(code, int) and code != 0
-            s = j.get("output") if isinstance(j.get("output"), str) else s
-    except Exception:
-        m = re.search(r"(?:Exit code|Process exited with code)[:\s]+(-?\d+)", s[:400])
-        err = bool(m and m.group(1) != "0")
-    return s, err
-
-
-def _codex_line(d: dict, A: _Acc) -> None:
-    if d.get("type") != "response_item":
-        return
-    p = d.get("payload") or {}
-    ts = S._ts(d.get("timestamp"))
-    pt = p.get("type")
-    if pt == "message" and p.get("role") in ("user", "assistant"):
-        text = "\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict) and c.get("text"))
-        if text.strip() and not (p["role"] == "user" and any(text.lstrip().startswith(x) for x in S.SKIP_USER)):
-            A.add({"role": p["role"], "text": text[:TEXT_MAX], "ts": ts})
-    elif pt == "reasoning":
-        tx = "\n".join(x.get("text", "") for x in p.get("summary") or [] if isinstance(x, dict))
-        if tx.strip():
-            A.add({"role": "thinking", "text": _cut(tx), "ts": ts})
-    elif pt in ("function_call", "custom_tool_call", "local_shell_call"):
-        a = p.get("arguments") if p.get("arguments") is not None else p.get("input") if p.get("input") is not None else (p.get("action") or {})
-        inp = a
-        if isinstance(a, str):
-            try:
-                inp = json.loads(a)
-            except Exception:
-                inp = a
-        name = p.get("name") or "shell"
-        if isinstance(inp, dict) and isinstance(inp.get("command"), list):
-            inp = dict(inp, command=" ".join(map(str, inp["command"])))
-        A.add({"role": "tool", "id": p.get("call_id") or p.get("id"), "name": name, "brief": _brief(name, inp) if isinstance(inp, dict) else str(inp).strip().splitlines()[0][:200] if str(inp).strip() else "",
-               "input": _input_text(name, inp), "ts": ts})
-    elif pt in ("function_call_output", "custom_tool_call_output", "local_shell_call_output"):
-        s, err = _codex_out(p.get("output"))
-        A.result(p.get("call_id"), s, err)
-
-
 def _sub_file(sid: str, agent_id: str) -> Path | None:
     f = S.claude_file(sid)
     if not f or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", agent_id or ""):
@@ -218,13 +169,7 @@ def _link_subs(sid: str, es: list) -> None:
 
 
 def read(agent: str, sid: str, limit: int = 300, sub: str | None = None) -> dict:
-    if agent not in ("claude", "codex"):
-        r = S.read(agent, sid, limit)              # 其它应用：还是一行一行的（界面照样画成对话样式）
-        return r
-    if sub:
-        f = _sub_file(sid, sub) if agent == "claude" else None
-    else:
-        f = S.claude_file(sid) if agent == "claude" else S.codex_file(sid)
+    f = None if agent != "claude" else _sub_file(sid, sub) if sub else S.claude_file(sid)
     if not f:
         return {"ok": False, "error": "找不到会话记录文件"}
     A = _Acc(min(max(1, limit), 5000))
@@ -236,13 +181,9 @@ def read(agent: str, sid: str, limit: int = 300, sub: str | None = None) -> dict
                 continue
             if not isinstance(d, dict):
                 continue
-            if agent == "claude":
-                _claude_line(d, A, bool(sub))
-            else:
-                _codex_line(d, A)
+            _claude_line(d, A, bool(sub))
     es = list(A.es)
-    if agent == "claude":
-        _link_subs(sid, es)
+    _link_subs(sid, es)
     for e in es:
         e.pop("agent_id", None)
     return {"ok": True, "rich": True, "total": A.total, "entries": es, "cut": max(0, A.total - len(es)), "sub": sub or None}

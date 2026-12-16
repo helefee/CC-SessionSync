@@ -22,7 +22,7 @@
   --fk:1;--z:1;--vh:calc(1vh / var(--z));--vw:calc(1vw / var(--z));
   --bg:#faf9f5;--panel:#ffffff;--panel2:#f5f4ed;--side:#f3f1ea;--hover:#ebe8de;--hover2:#e2ded1;--bubble:#efece3;
   --line:#e3dfd3;--line2:#ece9e0;--text:#141413;--muted:#6f6d66;--faint:#a19f97;
-  --accent:#c96442;--accent-weak:#f7e7df;--ink:#141413;--ink-on:#faf9f5;--claude:#c96442;--codex:#1e6b34;--cxn:#1e6b34;--dsh:#4d6bfe;--cur:#3a3a38;--ag:#4285f4;--oc:#1f7a8c;--zc:#5b4bd6;
+  --accent:#c96442;--accent-weak:#f7e7df;--ink:#141413;--ink-on:#faf9f5;--claude:#c96442;--ds:#4d6bfe;
   --ok:#3f8a52;--ok-weak:#e4f1e5;--warn:#a8701c;--warn-weak:#f8eedb;--bad:#bf4b3a;--bad-weak:#f8e3df;
   --codebg:#1f1e1d;--codefg:#ebe9e1;--shadow:0 4px 20px rgba(60,48,30,.09);--r:9px;--r2:14px;
   --sans:"SS Inter","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
@@ -31,13 +31,13 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#262624;--panel:#30302e;--panel2:#2b2a28;--side:#1f1e1d;--hover:#353431;--hover2:#3e3d3a;--bubble:#393937;
   --line:#3b3a36;--line2:#31302d;--text:#faf9f5;--muted:#a6a39b;--faint:#77756e;
-  --accent:#d97757;--accent-weak:#40302a;--ink:#faf9f5;--ink-on:#1f1e1d;--claude:#d97757;--codex:#7cc982;--cxn:#7cc982;--dsh:#8fa6ff;--cur:#d6d4cc;--ag:#7ba3f7;--oc:#6cc4d4;--zc:#a99bff;
+  --accent:#d97757;--accent-weak:#40302a;--ink:#faf9f5;--ink-on:#1f1e1d;--claude:#d97757;--ds:#8fa6ff;
   --ok:#7dbb83;--ok-weak:#26332a;--warn:#e2b25f;--warn-weak:#3a311f;--bad:#e8826f;--bad-weak:#402823;
   --codebg:#1a1918;--shadow:0 6px 24px rgba(0,0,0,.4);color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#262624;--panel:#30302e;--panel2:#2b2a28;--side:#1f1e1d;--hover:#353431;--hover2:#3e3d3a;--bubble:#393937;
   --line:#3b3a36;--line2:#31302d;--text:#faf9f5;--muted:#a6a39b;--faint:#77756e;
-  --accent:#d97757;--accent-weak:#40302a;--ink:#faf9f5;--ink-on:#1f1e1d;--claude:#d97757;--codex:#7cc982;--cxn:#7cc982;--dsh:#8fa6ff;--cur:#d6d4cc;--ag:#7ba3f7;--oc:#6cc4d4;--zc:#a99bff;
+  --accent:#d97757;--accent-weak:#40302a;--ink:#faf9f5;--ink-on:#1f1e1d;--claude:#d97757;--ds:#8fa6ff;
   --ok:#7dbb83;--ok-weak:#26332a;--warn:#e2b25f;--warn-weak:#3a311f;--bad:#e8826f;--bad-weak:#402823;
   --codebg:#1a1918;--shadow:0 6px 24px rgba(0,0,0,.4);color-scheme:dark}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--hover2) transparent}
@@ -97,13 +97,9 @@ h2{font-size:calc(18px*var(--fk));font-weight:600;margin:2px 0 4px;display:flex;
 .acct .av{width:34px;height:34px;border-radius:50%;background:var(--accent-weak);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
 .acct .nm{font-weight:600}.acct .ds{font-size:calc(13px*var(--fk));color:var(--muted)}
 .tag{display:inline-flex;align-items:center;gap:3px;font-size:calc(12px*var(--fk));border-radius:6px;padding:0 6px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;line-height:calc(18px*var(--fk))}
-.tag.claude{color:var(--claude);border-color:currentColor}.tag.codex{color:var(--cxn);border-color:currentColor}.tag.dsh{color:var(--dsh,#4d6bfe);border-color:currentColor}
-.ic.logo.dshc{color:var(--dsh,#4d6bfe)}.ic.logo.curc{color:var(--cur,#3a3a38)}.tag.cursor{color:var(--cur,#3a3a38);border-color:currentColor}
+.tag.claude{color:var(--claude);border-color:currentColor}
 .tbhd{flex-wrap:wrap;gap:8px 12px;margin-bottom:4px}.tbhd .tbtabs button{display:inline-flex;align-items:center;gap:5px;padding:4px 12px}.tbmini{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:calc(13px*var(--fk))}
 .tbbody{max-width:1180px;margin:0 auto}.tbpane[hidden]{display:none}
-.ic.logo.occ{color:var(--oc,#1f7a8c)}.ic.logo.zcc{color:var(--zc,#5b4bd6)}.tag.opencode{color:var(--oc,#1f7a8c);border-color:currentColor}.tag.zcode{color:var(--zc,#5b4bd6);border-color:currentColor}.ic.logo.agc{color:var(--ag,#4285f4)}.tag.antigravity{color:var(--ag,#4285f4);border-color:currentColor}
-.cvm{border-collapse:separate;border-spacing:4px;font-size:calc(13.5px*var(--fk))}.cvm th{font-weight:600;color:var(--muted);text-align:center;padding:4px 6px}.cvm th.r{text-align:right}.cvm td{text-align:center;padding:6px 8px;border-radius:7px;cursor:pointer;white-space:nowrap}.cvm td.nat{background:color-mix(in srgb,var(--ok,#2e7d32) 14%,transparent);color:var(--ok,#2e7d32)}.cvm td.exp{background:color-mix(in srgb,var(--warn,#b26a00) 14%,transparent);color:var(--warn,#b26a00)}.cvm td.same{color:var(--muted);cursor:default}.cvm td.on{outline:2px solid var(--accent);outline-offset:-2px}
-.cvpk{display:flex;flex-wrap:wrap;gap:6px}.cvpk button{display:inline-flex;align-items:center;gap:6px}.cvpk button.on{background:var(--accent);color:var(--ink-on)}.cvpk button.on .ic.logo{color:inherit}
 .tag.ok{color:var(--ok);border-color:var(--ok);background:var(--ok-weak)}.tag.warn{color:var(--warn);border-color:var(--warn);background:var(--warn-weak)}
 .pvh{margin:12px 0 4px;font-size:calc(13.5px*var(--fk))}.pvl{display:grid;grid-template-columns:auto minmax(7em,auto) 1fr;gap:8px;align-items:baseline;margin:3px 0}.pvl b{font-weight:600}.pvl .dim{font-size:calc(13px*var(--fk))}
 details.adv>summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;list-style:none}details.adv>summary::-webkit-details-marker{display:none}
@@ -210,7 +206,7 @@ table.t td.n{text-align:right;white-space:nowrap}
 .cthink .tbody{background:transparent;color:var(--muted);border-left:2px solid var(--line);border-radius:0;font-family:var(--sans);margin:2px 0 4px 10px;max-height:360px}
 .cthink .tbody .md{font-size:calc(13px*var(--fk))}
 .chatpv{gap:0}
-/* 0.5.2：对话气泡跟着来源应用换样式（变量由 CHTH 生成，没设就是上面的统一样式）+ 可调的文本宽度 --chatw */
+/* 0.5.2：对话气泡的样子（变量由 CHTH 生成）+ 可调的文本宽度 --chatw */
 .chat{width:100%;max-width:var(--chatw,100%);margin:0 auto;box-sizing:border-box}
 .chat .cm.u{align-self:var(--cu-al,flex-end);align-items:var(--cu-al,flex-end);max-width:var(--cu-mw,min(600px,85%))}
 .chat .cm.u .cmeta{align-self:flex-end}
@@ -373,7 +369,7 @@ details.card>summary{cursor:pointer}.syHistT .dimrow td{opacity:.6}
 .us td.l,.us th.l{text-align:left}
 .us td.m{max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .us .tag{display:inline-block;font-size:calc(12px*var(--fk));border-radius:5px;padding:0 6px;border:1px solid var(--line);color:var(--muted)}
-.us .tag.claude{color:var(--claude);border-color:currentColor}.us .tag.codex{color:var(--cxn,var(--codex));border-color:currentColor}
+.us .tag.claude{color:var(--claude);border-color:currentColor}
 .us .dim{color:var(--faint)}
 .us .miss{background:var(--warn-weak);border:1px solid var(--warn);border-radius:8px;padding:6px 10px;font-size:calc(13.5px*var(--fk))}
 .tag.ok{color:var(--ok);border-color:var(--ok)}
@@ -620,7 +616,7 @@ td.nw,th.nw{white-space:nowrap}
 .ufth b{color:var(--text);font-weight:600}.ufth i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}.uf .tfacc{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 /* 0.5.2：模型品牌图标（内联 SVG）+ 两个流转图的版式：8px 网格、工具条、统计卡片 */
 .ic.mbi{width:1.1em;height:1.1em;fill:currentColor;stroke:none;flex:none;vertical-align:-.2em;margin-right:5px}
-.mb-claude{color:#d97757}.mb-openai{color:var(--text)}.mb-deepseek{color:var(--dsh,#4d6bfe)}.mb-other{color:var(--muted)}
+.mb-claude{color:#d97757}.mb-openai{color:var(--text)}.mb-deepseek{color:var(--ds)}.mb-other{color:var(--muted)}
 .fxtip b .mbi{margin-right:4px}.us .uchart .fxtip svg.mbi,.us .uchart .ufth svg.mbi{width:1.1em;height:1.1em;display:inline-block}.tfmod{display:inline-flex;align-items:center;font-size:calc(14.5px*var(--fk))}
 .tf{gap:16px}
 .tfbar{gap:8px;padding:8px 10px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -677,8 +673,7 @@ td.nw,th.nw{white-space:nowrap}
           <button class="ghost sm" id="sdImp" title="导入 .md / .html / .jsonl，变成新的 Claude Code 会话"><i data-ic="upload"></i></button>
           <button class="ghost sm" id="sdRef" title="刷新"><i data-ic="refresh"></i></button></div>
         <label class="gsearch" title="搜标题 / 第一句 / 目录 / id；Ctrl+Enter 在内容里搜"><i data-ic="search"></i><input type="search" id="gQ" placeholder="搜会话（Ctrl+K）"><button class="ghost sm" id="sdFt" title="在全部会话内容里搜（Ctrl+Enter）"><i data-ic="text"></i></button></label>
-        <div class="sfl"><select id="sdAg" title="应用"><option value="">全部应用</option><option value="claude">Claude</option><option value="codex">Codex</option><option value="dsh">DeepSeek</option><option value="cursor">Cursor</option><option value="opencode">OpenCode</option><option value="zcode">ZCode</option><option value="antigravity">Antigravity</option></select>
-          <select id="sdDate" title="时间"><option value="">不限时间</option><option value="1">今天</option><option value="7">7 天</option><option value="30">30 天</option></select>
+        <div class="sfl"><select id="sdDate" title="时间"><option value="">不限时间</option><option value="1">今天</option><option value="7">7 天</option><option value="30">30 天</option></select>
           <select id="sdStat" title="归档"><option value="live">没归档</option><option value="archived">已归档</option><option value="all">全部</option></select></div>
       </div>
       <div class="trh"><span>分组</span><button class="eye" id="trEye" title="显示完整账号"></button><span class="sp"></span><span class="seg" id="trMode"><button data-m="acct">按账号</button><button data-m="proj">按项目</button></span></div>
@@ -754,7 +749,7 @@ if (I18N && I18N.dict) {
   document.addEventListener("DOMContentLoaded", run); run();
   for (const f of ["alert", "confirm", "prompt"]) { const o = window[f].bind(window); window[f] = (m, ...a) => o(tr(String(m ?? "")), ...a); }
 }
-// ---------- SVG 图标（Lucide，ISC 许可；Claude / Codex 用官方 logo；从 CC Msg 搬来）----------
+// ---------- SVG 图标（Lucide，ISC 许可；Claude 用官方 logo；从 CC Msg 搬来）----------
 const ICON = {
   width: '<path d="M3 4v16"/><path d="M21 4v16"/><path d="M6 12h12"/><path d="m9 9-3 3 3 3"/><path d="m15 9 3 3-3 3"/>',
   bubble: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -802,7 +797,6 @@ const ICON = {
   chev: '<path d="m9 18 6-6-6-6"/>',
   sparkles: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
   layout: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
-  cursor: '<path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="M12 12 20.5 7.3M12 12v9.5M12 12 3.5 7.3"/>',
   type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>',
   zoom: '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>',
   contrast: '<circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/>',
@@ -822,21 +816,13 @@ const ICON = {
   chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   clipboard: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
-  // 三家标识：官方 logo（路径取自 Simple Icons；商标归各公司，这里只在本机工具里作识别用）
+  // Claude 标识：官方 logo（路径取自 Simple Icons；商标归各公司，这里只在本机工具里作识别用）
   claude: '<path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/>',
-  codex: '<path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/>',
-  cursor: '<path d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
-  // OpenCode / ZCode：自己画的简单图形（不是官方 logo），只在本机工具里作识别用
-  opencode: '<path fill-rule="evenodd" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm3 4v10h10V7zm2.5 2.5h5v5h-5z"/>',
-  zcode: '<path d="M5 4h14v3.2L10.2 17H19v3H5v-3.2L13.8 7H5z"/>',
-  antigravity: '<circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 0 18 9 9 0 0 1 0-18zm0 0c2.5 2.2 4 5.5 4 9s-1.5 6.8-4 9c-2.5-2.2-4-5.5-4-9s1.5-6.8 4-9z"/><path d="M3 12h18"/>',
-  // DeepSeek Harness：自己画的鲸鱼轮廓（不是官方 logo），只在本机工具里作识别用
-  dsh: '<path fill-rule="evenodd" d="M1.5 12.6C1.5 8.7 5.9 6 11.3 6c3.4 0 6.3 1.1 8 2.8l3.2-2.3v9.8l-3.1-2.2c-1.6 2.6-4.9 4.2-8.6 4.2-1.9 0-3.6-.4-5-1.1L3 19.3v-3.6c-1-.9-1.5-1.9-1.5-3.1zm6.6-2.4a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/>'
 };
 Object.assign(ICON, {
   shuffle: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
@@ -848,11 +834,11 @@ Object.assign(ICON, {
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>'
 });
 function ic(name, cls){ return `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name] || ""}</svg>`; }
-const logo = agent => ic({claude: "claude", codex: "codex", dsh: "dsh", cursor: "cursor", opencode: "opencode", zcode: "zcode", antigravity: "antigravity"}[agent] || "user", "logo" + ({dsh: " dshc", cursor: " curc", opencode: " occ", zcode: " zcc", antigravity: " agc"}[agent] || ""));
+const logo = () => ic("claude", "logo");
 // 0.5.2：模型的品牌标识（SVG 矢量）。Claude / OpenAI / DeepSeek 用官方标识：路径取自 Simple Icons（CC0 1.0；Claude、DeepSeek 取自 simple-icons 16.36.0，
-// OpenAI 沿用上面 codex 那个、取自 Simple Icons 早先收录的 OpenAI 标识）；商标归各公司，这里只在本机工具里作识别用。其他模型：自己画的通用芯片图形。
+// OpenAI 取自 Simple Icons 早先收录的 OpenAI 标识）；商标归各公司，这里只在本机工具里作识别用。其他模型：自己画的通用芯片图形。
 Object.assign(ICON, {
-  openai: ICON.codex,
+  openai: '<path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/>',
   deepseek: '<path d="M23.748 4.651c-.254-.124-.364.113-.512.233-.051.04-.094.09-.137.137-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.155-.708-.311-.955-.65-.172-.24-.219-.509-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.094.172.187.129.323-.082.28-.18.553-.266.833-.055.179-.137.218-.328.14a5.5 5.5 0 0 1-1.737-1.179c-.857-.828-1.631-1.743-2.597-2.46a12 12 0 0 0-.689-.47c-.985-.957.13-1.743.387-1.836.27-.098.094-.433-.778-.428-.872.003-1.67.295-2.687.685a3 3 0 0 1-.465.136 9.6 9.6 0 0 0-2.883-.101c-1.885.21-3.39 1.1-4.497 2.622C.082 8.776-.231 10.854.152 13.02c.403 2.284 1.568 4.175 3.36 5.653 1.857 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.132-.284 4.994-1.86.47.234.962.328 1.78.398.629.058 1.235-.031 1.705-.129.735-.155.684-.836.418-.961-2.155-1.004-1.682-.595-2.112-.926 1.095-1.295 2.768-3.598 3.284-6.733.05-.346.115-.834.108-1.114-.004-.171.035-.238.23-.257a4.2 4.2 0 0 0 1.545-.475c1.397-.763 1.96-2.016 2.093-3.517.02-.23-.004-.467-.247-.588M11.58 18.168c-2.088-1.642-3.101-2.183-3.52-2.16-.39.024-.32.472-.234.763.09.288.207.487.371.74.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.168-1.361-.801-2.5-1.86-3.301-3.306-.775-1.393-1.225-2.888-1.299-4.482-.02-.385.094-.522.477-.592a4.7 4.7 0 0 1 1.53-.038c2.131.311 3.946 1.264 5.467 2.774.868.86 1.525 1.887 2.202 2.89.72 1.066 1.494 2.082 2.48 2.915.348.291.626.513.892.677-.802.09-2.14.109-3.055-.615zm1.001-6.44a.306.306 0 0 1 .415-.287.3.3 0 0 1 .113.074.3.3 0 0 1 .086.214c0 .17-.136.307-.308.307a.303.303 0 0 1-.306-.307m3.11 1.596c-.2.081-.4.151-.591.16a1.25 1.25 0 0 1-.798-.254c-.274-.23-.47-.358-.551-.758a1.7 1.7 0 0 1 .015-.588c.07-.327-.007-.537-.238-.727-.188-.156-.426-.199-.689-.199a.6.6 0 0 1-.254-.078.253.253 0 0 1-.114-.358 1 1 0 0 1 .192-.21c.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.392.451.462.576.685.915.176.264.336.536.446.848.066.194-.02.353-.25.45"/>',
   model: '<path fill-rule="evenodd" d="M9 1.5h2v3h2v-3h2v3h1.5A2.5 2.5 0 0 1 19 7v1.5h3.5v2H19v3h3.5v2H19V17a2.5 2.5 0 0 1-2.5 2.5H15v3h-2v-3h-2v3H9v-3H7.5A2.5 2.5 0 0 1 5 17v-1.5H1.5v-2H5v-3H1.5v-2H5V7a2.5 2.5 0 0 1 2.5-2.5H9zm-1.5 5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1H16.5a1 1 0 0 0 1-1V7.5a1 1 0 0 0-1-1zm2.5 3h4v5h-4z"/>'
 });
@@ -881,7 +867,7 @@ function fxIconImg(b, col, px){
   return e.ok ? e.img : null;
 }
 function fxIcon(x, name, x0, y0, sz, C, dpr){
-  const b = modelBrand(name), col = b === "claude" ? "#D97757" : b === "openai" ? C.text : b === "deepseek" ? (C.dsh || "#4D6BFE") : C.muted;
+  const b = modelBrand(name), col = b === "claude" ? "#D97757" : b === "openai" ? C.text : b === "deepseek" ? C.ds : C.muted;
   const img = fxIconImg(b, col, Math.max(8, Math.round(sz * dpr))); if (img) x.drawImage(img, x0, y0, sz, sz);
   return b;
 }
@@ -934,22 +920,16 @@ function copyText(t){
 // run_or_defer 的结果：排队了就告诉用户为什么、什么时候做
 function doneOrQueued(r, okMsg){
   if (!r) return;
-  if (r.deferred) { poll(); crAsk({kind: r.kind || "claude", jobs: [r.job], verb: r.verb}); return true; }
+  if (r.deferred) { poll(); crAsk({jobs: [r.job], verb: r.verb}); return true; }
   if (r.ok === false) { toast("❌ " + (r.error || "没做成")); return false; }
   if (okMsg) toast("✅ " + okMsg); return true;
 }
 // ---------- 桌面端开着：「关闭并…（完成后重启）」/ 等它退出后自动做 / 取消（0.2.3）----------
 // 改桌面端数据的操作在它开着时会排队（apps.run_or_defer）；这里问用户要不要让我们代劳：正常关掉 → 做 → 按原来的方式重新打开。
-const APPN = {claude: "Claude", codex: "Codex", dsh: "DeepSeek Harness", cursor: "Cursor", opencode: "OpenCode", zcode: "ZCode", antigravity: "Antigravity"};
 const crPl = p => `<li><code>${esc(p.exe || p.name)}</code> <span class="dim">· PID ${esc(p.pid)}</span></li>`;
-function queuedAsk(rs){       // 一批结果里第一个排队的 → 问；其他的看顶部提示条
-  const d = (rs || []).find(x => x && x.deferred);
-  if (d) crAsk({kind: d.kind || d.agent || "claude", jobs: [d.job], verb: d.verb});
-  return !!d;
-}
 async function crAsk(o){
-  const n = APPN[o.kind] || "Claude";
-  let pl; try { pl = await api("/api/apps/close-plan?kind=" + (o.kind || "claude")); } catch(e){ toast("❌ " + e.message, 5000); return; }
+  const n = "Claude";
+  let pl; try { pl = await api("/api/apps/close-plan"); } catch(e){ toast("❌ " + e.message, 5000); return; }
   if (pl.busy) return crProg(pl.busy.id);
   const v = o.verb || (pl.jobs.length === 1 && pl.jobs[0].verb) || "执行";
   if (!pl.running) { toast(`⏸ ${n} 已经退出了：排队的改动马上自动做`, 5000); poll(); return; }
@@ -962,7 +942,7 @@ async function crAsk(o){
     <div class="crk"><span>打开方式</span><span>${esc(pl.launch_text || "")}</span><span>进程</span><span>${pl.pids.length} 个 ${esc(pl.name)} 进程</span>
       <span>要做的</span><span>${pl.jobs.map(j => esc(j.title)).join("<br>")}</span></div>
     ${kids.length ? `<div class="miss"><b>⚠ 有 ${kids.length} 个由 ${n} 桌面端启动的 Claude Code 会话正在跑，关闭桌面端会把它们中断：</b><ul>${kids.map(crPl).join("")}</ul></div>` : ""}
-    ${oth.length ? `<div class="crok">另外 ${oth.length} 个命令行 ${o.kind === "codex" ? "codex" : "claude"} 进程不是桌面端开的，<b>不会动</b>：<ul>${oth.map(crPl).join("")}</ul></div>` : ""}
+    ${oth.length ? `<div class="crok">另外 ${oth.length} 个命令行 claude 进程不是桌面端开的，<b>不会动</b>：<ul>${oth.map(crPl).join("")}</ul></div>` : ""}
   </div>`, `<button id="crCancel">取消</button>${banner ? "" : `<button id="crWait">等它退出后自动${esc(v)}</button>`}<button class="primary" id="crGo">${ic("power")} 关闭并${esc(v)}（完成后重启）</button>`);
   $("#crCancel").onclick = async () => {
     closeDlg();
@@ -973,7 +953,7 @@ async function crAsk(o){
   const w = $("#crWait"); if (w) w.onclick = () => { closeDlg(); toast(`⏸ 已排队：${n} 完全退出后（托盘里也要退）自动${v}，做完自动重新打开`, 7000); poll(); };
   $("#crGo").onclick = async () => {
     $("#crGo").disabled = true;
-    try { const r = await api("/api/apps/close-run", {kind: o.kind || "claude", jobs: o.jobs || pl.jobs.map(j => j.id)}); crProg(r.id, v); }
+    try { const r = await api("/api/apps/close-run", {jobs: o.jobs || pl.jobs.map(j => j.id)}); crProg(r.id, v); }
     catch(e){ toast("❌ " + e.message, 6000); $("#crGo").disabled = false; }
   };
 }
@@ -1124,12 +1104,11 @@ function sdApply(){ if (PAGE === "sessions" && SS.d) { ssList(); ssChip(); } tre
 $("#gQ").oninput = e => { SS.q = e.target.value; sdApply(); };
 $("#gQ").onkeydown = e => { if (e.key !== "Enter") return; if (e.ctrlKey) { if (PAGE !== "sessions") go("sessions"); return ssFulltext(); } if (PAGE !== "sessions") go("sessions"); };
 $("#sdFt").onclick = e => { e.preventDefault(); if (PAGE !== "sessions") go("sessions"); ssFulltext(); };
-$("#sdAg").onchange = e => { SS.agent = e.target.value; sdApply(); };
 $("#sdDate").onchange = e => { SS.date = e.target.value; sdApply(); };
 $("#sdStat").onchange = e => { SS.status = e.target.value; sdApply(); };
 $("#sdImp").onclick = () => imDlg();
 $("#sdRef").onclick = async () => { SS.d = null; await treeLoad(); if (PAGE === "sessions") R.sessions(); };
-// 托盘菜单 / 通知点进来：window.ccOpen("codex") 或 ccOpen({page: "sync", account_switch: "claude-desktop"})
+// 托盘菜单 / 通知点进来：window.ccOpen("usage") 或 ccOpen({page: "sync", account_switch: "claude-desktop"})
 // 用量、自检都是窗口里的页面（不弹窗）
 window.ccOpen = target => {
   const t = typeof target === "string" ? {page: target} : (target || {});
@@ -1161,13 +1140,13 @@ function rvPaint(){
 document.addEventListener("click", e => { const b = e.target.closest("[data-eye],#trEye"); if (!b) return; e.stopPropagation(); e.preventDefault(); rvSet(!RV.on); }, true);
 
 // ---------- 0.4.9：主会话 / 子会话 ----------
-// item.parent = "<agent>:<父会话 id>"（Claude 桌面端登记里的 spawnedFrom / Codex 的父线程）。
+// item.parent = "<agent>:<父会话 id>"（Claude 桌面端登记里的 spawnedFrom）。
 // ssNest(xs)：xs 里能找到父会话的挂到父会话下面，找不到的（父会话不在、被筛掉了）照常放顶层，标「子会话」。
 // opt.ctx：搜索命中子会话时把父会话也带出来（淡色，不算进数目），opt.ok(父会话) 决定能不能带。
 // 顶层按「自己和子会话里最近的时间」排，子会话按自己的时间排；有环的（数据坏了）从 key 最小的那个断开。
 const FOLD = new Set(JSON.parse(store.get("ccss.fold") || "[]"));
 const foldSave = () => store.set("ccss.fold", JSON.stringify([...FOLD].slice(-500)));
-const REL = {side: "侧边会话", task: "任务派生", spawned: "派生会话", thread: "子线程"};
+const REL = {side: "侧边会话", task: "任务派生", spawned: "派生会话"};
 function ssIdx(){ if (!SS.d) return new Map(); if (SS.d._idx) return SS.d._idx; const m = new Map(SS.d.items.map(x => [skey(x), x])); Object.defineProperty(SS.d, "_idx", {value: m, enumerable: false}); return m; }
 function ssNest(xs, opt = {}){
   const by = new Map(xs.map(x => [skey(x), x])), ctx = new Set(), all = opt.all || ssIdx();
@@ -1198,7 +1177,7 @@ function foldBind(root, redraw){
   root.querySelectorAll("[data-fold]").forEach(t => t.onclick = e => { e.stopPropagation(); const k = t.dataset.fold; FOLD.has(k) ? FOLD.delete(k) : FOLD.add(k); foldSave(); redraw(); });
 }
 const ssCtxOn = () => !!(SS.q.trim() || SS.hits);
-const ssCtxOk = (p, sel) => trMatch(p, sel) && (!SS.agent || p.agent === SS.agent) && (SS.status === "all" || (SS.status === "archived") === !!p.archived);
+const ssCtxOk = (p, sel) => trMatch(p, sel) && (SS.status === "all" || (SS.status === "archived") === !!p.archived);
 
 // ---------- 左侧分组树：按账号 / 按项目 ----------
 const TR = {mode: store.get("ccss.trmode") === "proj" ? "proj" : "acct", sel: null, open: new Set(JSON.parse(store.get("ccss.tropen") || "[]"))};
@@ -1208,7 +1187,7 @@ function trGroup(k){ return ((SS.d && SS.d.groups) || []).find(g => g.key === k)
 function trLabel(sel = TR.sel){
   if (!sel) return "";
   const g = sel.acct && trGroup(sel.acct);
-  return [g ? (g.kind === "codex" ? "Codex · " : "") + (["dsh", "cursor", "opencode", "zcode", "antigravity"].includes(g.kind) ? esc(g.masked) : g.masked) : "", sel.proj != null ? projName(sel.proj) || "（没有目录）" : ""].filter(Boolean).join(" / ");
+  return [g ? g.masked : "", sel.proj != null ? projName(sel.proj) || "（没有目录）" : ""].filter(Boolean).join(" / ");
 }
 async function treeLoad(){ try { SS.d = await api("/api/sessions"); } catch(e){ $("#tree").innerHTML = `<div class="hint">读不到：${esc(e.message)}</div>`; return; } treeRender(); ssStale(); }
 // 0.4.0：刚启动先显示上次的列表，后台刷新好了悄悄换上（不重画详情、不丢勾选）
@@ -1240,12 +1219,12 @@ function treeRender(){
   // 最里层：会话本身（点了在右边打开）
   const LIM = 80;
   const leaf = nd => { const x = nd.x, k = nd.k;
-    return `<div class="tn leaf${SS.cur && skey(SS.cur) === k ? " on" : ""}${nd.ctx ? " ctx" : ""}" data-sk="${esc(k)}" title="${esc((x.title || "（无标题）") + "\n" + (x.cwd || "") + relTip(x))}">${logo(x.agent)}<span class="lb">${esc(x.title || "（无标题）")}</span>${kcHtml(nd)}${ktagHtml(nd)}<span class="n">${when(x.last)}</span></div>` +
+    return `<div class="tn leaf${SS.cur && skey(SS.cur) === k ? " on" : ""}${nd.ctx ? " ctx" : ""}" data-sk="${esc(k)}" title="${esc((x.title || "（无标题）") + "\n" + (x.cwd || "") + relTip(x))}">${logo()}<span class="lb">${esc(x.title || "（无标题）")}</span>${kcHtml(nd)}${ktagHtml(nd)}<span class="n">${when(x.last)}</span></div>` +
       (nd.kids.length && !FOLD.has(k) ? `<div class="tkid">${nd.kids.map(leaf).join("")}</div>` : ""); };
   const leaves = (xs, sel) => { const roots = ssNest(xs, {ctx: ssCtxOn(), ok: p => ssCtxOk(p, sel)}), more = roots.length - LIM;
     return roots.slice(0, LIM).map(leaf).join("") + (more > 0 ? `<div class="tn more" data-sel="${esc(JSON.stringify(sel))}">还有 ${more} 个：在右边列表里看…</div>` : ""); };
-  const gLabel = g => g.kind === "unknown" ? `<span title="${esc(g.hint || "")}">未知账号</span>` : g.kind === "api" || g.kind === "dsh" || g.kind === "cursor" || g.kind === "antigravity" || g.kind === "opencode" || g.kind === "zcode" ? `<span title="${esc(g.hint || "")}">${esc(g.masked)}</span>` : acm(g.rid, g.masked, true);
-  const gIcon = g => g.kind === "opencode" ? ic("opencode", "logo lg occ") : g.kind === "zcode" ? ic("zcode", "logo lg zcc") : g.kind === "antigravity" ? ic("antigravity", "logo lg agc") : g.kind === "cursor" ? ic("cursor", "logo lg curc") : g.kind === "dsh" ? ic("dsh", "logo lg dshc") : g.kind === "codex" ? ic("codex", "logo lg") : g.kind === "claude" ? ic("claude", "logo lg") : g.kind === "api" ? ic("key", "lg") : ic("user", "lg");
+  const gLabel = g => g.kind === "unknown" ? `<span title="${esc(g.hint || "")}">未知账号</span>` : g.kind === "api" ? `<span title="${esc(g.hint || "")}">${esc(g.masked)}</span>` : acm(g.rid, g.masked, true);
+  const gIcon = g => g.kind === "claude" ? ic("claude", "logo lg") : g.kind === "api" ? ic("key", "lg") : ic("user", "lg");
   const gTags = g => g.current ? `<span class="cur" title="${esc((g.tags || []).join("、"))}">当前</span>` : "";
   const pLabel = p => `<span title="${esc(p)}">${esc(projName(p) || "（没有目录）")}</span>`;
   let html = node("all", null, "全部会话", items.length, null, ic("list", "lg"));
@@ -1318,13 +1297,13 @@ function renderBans(){
       <ul class="lglist">${(lg.done || []).slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${(lg.done || []).length > 8 ? `<li class="dim">还有 ${lg.done.length - 8} 项…</li>` : ""}</ul>
       <div class="dim">改之前的文件都备份在 <code>${esc(lg.home || "~/.cc-sessionsync")}/backups</code>${(lg.errors || []).length ? `；有 ${lg.errors.length} 项没做成：${esc(lg.errors.join("；").slice(0, 200))}` : ""}</div></div>
       <div class="acts"><button class="primary" data-lg="ok">知道了</button></div></div>`);
-  const fm = ST.fmt;                       // 0.3.8：有应用的存储格式变了，会话读不全
+  const fm = ST.fmt;                       // 0.3.8：会话记录的格式变了，会话读不全
   if (fm) out.push(`<div class="ban ${fm.level === "fail" ? "bad" : "warn"}" id="banFmt">${ic("warn")}<div class="tx"><b>${esc(fm.apps.join("、"))} 的会话格式和本程序认识的不一样${fm.unread ? `，${fm.unread} 个会话读不出来` : "，可能读不全"}</b>
       <div class="dim">${esc(fm.text.slice(0, 220))}</div></div>
       <div class="acts"><button class="primary" data-fm="diag">看诊断</button><button class="ghost" data-fm="ok">知道了</button></div></div>`);
   const cr = ST.cr;
   if (cr) out.push(`<div class="ban acc">${ic("power")}<div class="tx">正在关闭 ${esc(cr.app)} 并执行排队的改动，做完自动重新打开…</div><div class="acts"><button data-crv="${esc(cr.id)}">查看进度</button></div></div>`);
-  else if (ST.jobs) out.push(`<div class="ban">${ic("pause")}<div class="tx">${ST.jobs} 个改动在排队：等${ST.jobKinds.map(k => APPN[k] || k).join(" / ")} 桌面端完全退出后自动做（会弹通知）</div><div class="acts">${ST.jobKinds.map(k => `<button class="primary" data-crk="${esc(k)}">${ic("power")} 关闭 ${APPN[k] || k} 并执行（完成后重启）</button>`).join("")}<button data-j="1">查看</button></div></div>`);
+  else if (ST.jobs) out.push(`<div class="ban">${ic("pause")}<div class="tx">${ST.jobs} 个改动在排队：等 Claude 桌面端完全退出后自动做（会弹通知）</div><div class="acts"><button class="primary" data-crk="1">${ic("power")} 关闭 Claude 并执行（完成后重启）</button><button data-j="1">查看</button></div></div>`);
   const more = out.length > 1 && !ST.bansAll ? out.length - 1 : 0;           // 0.3.4：多条提示不再一条条叠下去
   $("#bans").innerHTML = (more ? out[0] + `<div class="banmore"><button id="banMore">还有 ${more} 条提示 ▾</button></div>` : out.join("") + (out.length > 1 ? '<div class="banmore"><button id="banMore">收起 ▴</button></div>' : ""));
   const bm = $("#banMore"); if (bm) bm.onclick = () => { ST.bansAll = !ST.bansAll; renderBans(); };
@@ -1352,7 +1331,7 @@ function renderBans(){
     ST.fmt = null; renderBans(); try { await api("/api/formats/seen", {}); } catch(e){} });
   $$("#bans [data-lg]").forEach(b => b.onclick = async () => { ST.legacy = null; renderBans(); try { await api("/api/legacy/seen", {}); } catch(e){} });
   $$("#bans [data-j]").forEach(b => b.onclick = () => ccOpen("jobs"));
-  $$("#bans [data-crk]").forEach(b => b.onclick = () => crAsk({kind: b.dataset.crk, banner: true}));
+  $$("#bans [data-crk]").forEach(b => b.onclick = () => crAsk({banner: true}));
   $$("#bans [data-crv]").forEach(b => b.onclick = () => crProg(b.dataset.crv));
 }
 function setBadge(on){ $("#tbUpd").classList.toggle("has-dot", !!on); const s = $("#setUpd"); if (s) s.classList.toggle("has-dot", !!on); }
@@ -1381,7 +1360,7 @@ async function poll(){
     const hd = t.acct_handled || {};          // 同步过 / 不缺会话了：这条切换算处理完，提示条收起
     ST.acct = ST.acct.filter(a => !(hd[a.k] && hd[a.k] >= (a.time || 0)));
     ST.pendingAcct = t.acct_pending || {};
-    ST.jobs = t.jobs; ST.jobKinds = t.job_kinds || ["claude"]; ST.cr = t.closerun || null;
+    ST.jobs = t.jobs; ST.cr = t.closerun || null;
     if (!ST.upd || (t.update && (t.update.badge !== ST.upd.badge || t.update.latest !== ST.upd.latest))) ST.upd = await api("/api/update");
     setBadge(ST.upd && ST.upd.badge);
     renderBans();
@@ -1392,18 +1371,17 @@ async function poll(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ===== 以下从 CC Msg（agent_bridge/index.html）搬来：用量统计、模型与 API =====
-const US = {app:"", provider:"", model:"", range:"7d", metric:"tokens", tab:"logs", logs:[], off:0, total:0, sum:null, st:null, timer:null};
+const US = {provider:"", model:"", range:"7d", metric:"tokens", tab:"logs", logs:[], off:0, total:0, sum:null, st:null, timer:null};
 const fmtN = n => n == null ? "—" : n >= 1e9 ? (n/1e9).toFixed(2)+"B" : n >= 1e6 ? (n/1e6).toFixed(2)+"M" : n >= 1e4 ? (n/1e3).toFixed(1)+"K" : String(Math.round(n));
 const fmtC = c => c == null ? "—" : "$" + (c >= 100 ? c.toFixed(0) : c >= 1 ? c.toFixed(2) : c.toFixed(4));
-const usApp = a => a === "codex" ? '<span class="tag codex">Codex</span>' : a === "dsh" ? '<span class="tag dsh">DeepSeek Harness</span>' : a === "claude-desktop" ? '<span class="tag claude">Claude 桌面</span>' :
-  a === "claude-code" ? '<span class="tag claude">Claude Code</span>' : `<span class="tag">${esc(a)}</span>`;
+const usApp = a => `<span class="tag claude">${a === "claude-desktop" ? "Claude 桌面" : "Claude Code"}</span>`;
 function usRange(){
   const now = Date.now()/1000, d = new Date(); d.setHours(0,0,0,0);
   return {today:[d/1000, 0], "24h":[now-86400, 0], "7d":[now-7*86400, 0], "30d":[now-30*86400, 0], all:[0, 0]}[US.range] || [0, 0];
 }
 function usQs(){
   const [f, t] = usRange(), p = new URLSearchParams();
-  for (const k of ["app","provider","model"]) if (US[k]) p.set(k, US[k]);
+  for (const k of ["provider","model"]) if (US[k]) p.set(k, US[k]);
   if (f) p.set("from", Math.floor(f)); if (t) p.set("to", Math.floor(t));
   return p.toString();
 }
@@ -1411,7 +1389,7 @@ R.usage = () => usOpen();
 function usOpen(){
   if ($("#dlg").classList.contains("open")) closeDlg();
   if (PAGE !== "usage") return go("usage");
-  $("#pg-usage").innerHTML = `<div class="pgv"><h2>${ic("chart")}用量</h2><p class="sub">读本机 Claude Code / Codex / DeepSeek Harness 的会话日志（只读）。费用按 API 价折算（DeepSeek 按高峰价，错峰半价没算）；订阅（Claude / ChatGPT 登录）不是实际账单。</p>
+  $("#pg-usage").innerHTML = `<div class="pgv"><h2>${ic("chart")}用量</h2><p class="sub">读本机 Claude Code 和 Claude 桌面端的会话日志（只读）。费用按 API 价折算；订阅不是实际账单。</p>
     <div class="card"><div class="us" id="usBox"></div></div></div>`;
   usRenderShell(); HM.fresh.clear(); HM.sig = "";
   const c = usCacheGet();                       // 上次的数据先画出来（内存 / 本地缓存），后台再刷新
@@ -1437,8 +1415,7 @@ function usRenderShell(){
   $("#usBox").innerHTML = `
     <div class="uhd"><span class="usrc" id="usSrc"><i class="d"></i>会话日志 · 自动扫描</span><span class="dim" id="usLast" style="font-size:calc(13px*var(--fk))"></span><span class="sp"></span>
       <button id="usSrcBtn"><i data-ic="folder"></i> 数据来源</button><button class="primary" id="usSync"><i data-ic="refresh"></i> 立即同步</button></div>
-    <div class="ufl">${seg("app", [["","全部"],["claude","Claude"],["codex","Codex"],["dsh","DeepSeek"]])}
-      <select id="usProv"><option value="">全部供应商</option></select><select id="usModel"><option value="">全部模型</option></select>
+    <div class="ufl"><select id="usProv"><option value="">全部供应商</option></select><select id="usModel"><option value="">全部模型</option></select>
       ${seg("range", [["today","今天"],["24h","24 小时"],["7d","7 天"],["30d","30 天"],["all","全部"]])}</div>
     <div class="ucards" id="usCards"></div>
     <div class="uchart udist" id="usDist"><div class="ct"><span id="usDistTitle">分布</span><span class="sp" style="flex:1"></span><span class="seg" data-dim="1"><button data-v="model" class="${USS.dim==="model"?"on":""}">按模型</button><button data-v="project" class="${USS.dim==="project"?"on":""}">按项目</button></span></div><div class="ucv-body"></div><div class="uleg"></div><div class="utip"></div></div>
@@ -1513,6 +1490,7 @@ const USS_K = "ccss.usStyle";
 const USS = (() => { const d = {trend:"bar", dist:"bar", series:"kind", dim:"model", hide:{}};
   let o; try { o = Object.assign(d, JSON.parse(localStorage.getItem(USS_K) || "{}")); } catch(e){ o = d; }
   if (!o.v044) { o.v044 = 1; }
+  if (o.series === "app") o.series = "kind";                   // 以前的「Claude / Codex」，没有了
   if (!o.v056) { o.trend = "bar"; o.dist = "bar"; o.v056 = 1; try { localStorage.setItem(USS_K, JSON.stringify(o)); } catch(e){} }   // 0.5.6：去掉矩阵图 / 曲线图切换，缺省简单柱状图
   return o; })();
 const ussSave = () => { try { localStorage.setItem(USS_K, JSON.stringify(USS)); } catch(e){} };
@@ -1597,7 +1575,7 @@ function usChart(force){
   const s = US.sum; if (!s && USS.trend !== "heat") return;
   if (USS.trend === "heat") {                 // 0.4.4 矩阵图：最近一年，按天
     $("#usChTitle").textContent = "按天分布 · 最近一年" + (US.metric === "cost" && s && s.totals.sub ? "（按 API 价折算，非实际账单）" : "");
-    $("#usSerSeg").innerHTML = `<span class="seg" data-ser="1">${[["kind","按类型"],["app","Claude / Codex"],["model","按模型"]].map(([v, t]) => `<button data-v="${v}" class="${USS.series===v?"on":""}">${t}</button>`).join("")}</span><span id="hmSubBox">${hmSub()}</span>`;
+    $("#usSerSeg").innerHTML = `<span class="seg" data-ser="1">${[["kind","按类型"],["model","按模型"]].map(([v, t]) => `<button data-v="${v}" class="${USS.series===v?"on":""}">${t}</button>`).join("")}</span><span id="hmSubBox">${hmSub()}</span>`;
     $$("#usSerSeg .seg button").forEach(b => b.onclick = () => { USS.series = b.dataset.v; ussSave(); usChart(); });
     hmBindSub();
     const box = $("#usTrend"); box.querySelector(".uleg").innerHTML = ""; box.querySelector(".utip").style.display = "none";
@@ -1606,7 +1584,7 @@ function usChart(force){
   HM.drawn = false;
   const {arr, byDay, lab, title} = usBuckets(), curve = USS.trend === "curve";
   $("#usChTitle").textContent = (byDay ? "按天" : "按小时") + "趋势" + (US.metric === "cost" && s.totals.sub ? "（按 API 价折算，非实际账单）" : "");
-  $("#usSerSeg").innerHTML = curve ? `<span class="seg" data-ser="1">${[["kind","按类型"],["app","Claude / Codex"],["model","按模型"]].map(([v, t]) => `<button data-v="${v}" class="${USS.series===v?"on":""}">${t}</button>`).join("")}</span>` : "";
+  $("#usSerSeg").innerHTML = curve ? `<span class="seg" data-ser="1">${[["kind","按类型"],["model","按模型"]].map(([v, t]) => `<button data-v="${v}" class="${USS.series===v?"on":""}">${t}</button>`).join("")}</span>` : "";
   $$("#usSerSeg button").forEach(b => b.onclick = () => { USS.series = b.dataset.v; ussSave(); usChart(); });
   const box = $("#usTrend");
   box.querySelector(".utip").style.display = "none";
@@ -1629,8 +1607,6 @@ function usChart(force){
       : US.metric === "requests" ? [["n","请求数"]] : [["inp","新输入"],["out","输出"],["cr","缓存读"],["cw","缓存写（5m + 1h）"],["tok","合计"]];
     series = series.map(([k, name], j) => ({k: "kind:" + k, name, c: j + 1, noFill: k === "tok" || k === "cost", dash: k === "tok" || k === "cost",
       vals: B.map(b => k === "cw" ? b.cw5 + b.cw1h : k === "c_cw" ? b.c_cw5 + b.c_cw1h : b[k] || 0)}));
-  } else if (USS.series === "app") {
-    series = [["claude","Claude", 2], ["codex","Codex", 3], ["dsh","DeepSeek Harness", 4]].filter(([k], j) => j < 2 || B.some(b => b.apps[k])).map(([k, name, c]) => ({k: "app:" + k, name, c, vals: B.map(b => (b.apps[k] || [0,0,0])[mi])}));
   } else {
     const tot = {}; B.forEach(b => Object.entries(b.models).forEach(([m, v]) => tot[m] = (tot[m] || 0) + v[mi]));
     const top = Object.keys(tot).sort((a, b) => tot[b] - tot[a]).slice(0, 6);
@@ -1668,7 +1644,7 @@ function usDist(){
 }
 // ---- 0.4.4：「按天分布」的矩阵图（日历热力图，最近一年；像 GitHub 的贡献图）----
 // 列 = 周（星期一开始），行 = 星期几；5 档颜色（按有用量那些天的四分位分档）；悬停看当天的 Tokens / 请求 / 费用和用得最多的模型。
-// 这张卡片原有的控件照样生效：Tokens / 请求数 / 费用；按类型（算哪种 token）/ Claude·Codex（只看一个应用）/ 按模型（只看一个模型）。
+// 这张卡片原有的控件照样生效：Tokens / 请求数 / 费用；按类型（算哪种 token）/ 按模型（只看一个模型）。
 const HM = {data: null, q: "", seq: 0, sig: "", ac: null, mem: new Map(), fresh: new Set(), err: ""};
 const HM_CK = "ccss.hmcache";
 // 0.4.6：后端给紧凑数组（cols + 每天一行），这里换回每天一个对象（365 个，很快）
@@ -1701,22 +1677,20 @@ function hmLevels(vals){
 }
 function hmQs(){
   const p = new URLSearchParams();
-  for (const k of ["app", "provider", "model"]) if (US[k]) p.set(k, US[k]);
-  if (USS.series === "app" && USS.happ) p.set("happ", USS.happ);
+  for (const k of ["provider", "model"]) if (US[k]) p.set(k, US[k]);
   if (USS.series === "model" && USS.hmodel) { p.set("dim", "model"); p.set("key", USS.hmodel); }
   return p.toString();
 }
-// 矩阵图模式下「按类型 / Claude·Codex / 按模型」后面的小下拉框
+// 矩阵图模式下「按类型 / 按模型」后面的小下拉框
 function hmSub(){
   const ser = USS.series, sel = (id, opts, cur, dis) => `<select id="${id}" class="hm-sub" ${dis ? "disabled" : ""}>${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   if (ser === "kind") return sel("hmKind", HM_KIND, USS.hkind || "tok", US.metric === "requests");
-  if (ser === "app") return sel("hmApp", [["", "全部应用"], ["claude", "Claude"], ["codex", "Codex"], ["dsh", "DeepSeek Harness"], ["antigravity", "Antigravity"]], USS.happ || "");
   const ks = (HM.data && HM.data.keys.model || []).slice(); if (USS.hmodel && !ks.includes(USS.hmodel)) ks.unshift(USS.hmodel);
   return sel("hmModel", [["", "全部模型"], ...ks.map(k => [k, k])], USS.hmodel || "");
 }
 function hmBindSub(){
   const on = (id, k, refetch) => { const e = $(id); if (e) e.onchange = () => { USS[k] = e.value; ussSave(); refetch ? usHeat() : hmDraw(); }; };
-  on("#hmKind", "hkind", false); on("#hmApp", "happ", true); on("#hmModel", "hmodel", true);
+  on("#hmKind", "hkind", false); on("#hmModel", "hmodel", true);
 }
 function usHeat(force){
   const box = $("#usTrend"); if (!box) return;
@@ -1875,13 +1849,12 @@ async function usSources(){
   const imp = st.ccswitch.imported;
   $("#pg-usage").innerHTML = `<div class="pgv"><div class="pvhd"><button class="ghost" id="usBack">‹ 用量</button><h2 style="margin:0">${ic("folder")}数据来源</h2></div><div class="card"><div class="us">
     <div>CC Session Sync 自己读这些会话日志（只读，不改），每分钟只读新增部分：</div>
-    <ul style="margin:0"><li>Claude Code / Claude 桌面：<code>${esc(st.claude_dir)}</code>（${st.files_known.claude || 0} 个文件）</li>
-    <li>Codex：<code>${esc(st.codex_dir)}\\sessions</code> 和 <code>archived_sessions</code>（${st.files_known.codex || 0} 个文件）</li></ul>
-    <div class="dim" style="font-size:calc(13.5px*var(--fk))">去重：Claude 按 message.id + requestId（同一次调用的多行只算一次，取最完整的那行；分叉 / 续接会话复制过来的旧行不重复算）；Codex 按累计值（total_token_usage）算每次的差值：累计没变算 0，变小（压缩 / 续接）就退回这一次的值，续接 / 分叉文件重放的旧记录按「时间 + 累计值」只算一次。费用：缓存写 5 分钟按输入价 1.25 倍、1 小时 2 倍；提示超过长上下文门槛的整条请求按加价档；fast / priority 档按官方倍率。按本机时区的日历日汇总。统计存在 <code>${esc(st.db)}</code>。</div>
+    <ul style="margin:0"><li>Claude Code / Claude 桌面：<code>${esc(st.claude_dir)}</code>（${st.files_known.claude || 0} 个文件）</li></ul>
+    <div class="dim" style="font-size:calc(13.5px*var(--fk))">去重：按 message.id + requestId（同一次调用的多行只算一次，取最完整的那行；分叉 / 续接会话复制过来的旧行不重复算）。费用：缓存写 5 分钟按输入价 1.25 倍、1 小时 2 倍；提示超过长上下文门槛的整条请求按加价档；fast / priority 档按官方倍率。按本机时区的日历日汇总。统计存在 <code>${esc(st.db)}</code>。</div>
     <table><tr><th class="l">来源</th><th class="l">应用</th><th>请求</th><th class="l">时间范围</th></tr>${srcs}</table>
-    <div><b>本地代理</b>（opencodex / magpie 转发的请求也会写进 Claude / Codex 的会话日志，已经算在上面）：<ul style="margin:4px 0">${px}</ul></div>
+    <div><b>本地代理</b>（opencodex / magpie 转发的请求也会写进 Claude 的会话日志，已经算在上面）：<ul style="margin:4px 0">${px}</ul></div>
     <div><b>CC Switch 历史</b>：${st.ccswitch.exists ? (imp ? `已导入 ${imp.rows} 条（${new Date(imp.at*1000).toLocaleString("zh-CN", {hour12: false})}）。` : "检测到 CC Switch 的数据库。") : "没检测到 CC Switch。"}
-      ${st.ccswitch.exists ? '<div class="dim" style="font-size:calc(13.5px*var(--fk))">一次性只读导入：补回 Claude 已经清理掉的旧会话的用量。和会话日志里同一条消息 / 同一个 Codex 线程的会跳过；CC Switch 代理记的那份不导入（和会话日志重复）；费用按这里的价格表重算。</div>' : ""}</div>
+      ${st.ccswitch.exists ? '<div class="dim" style="font-size:calc(13.5px*var(--fk))">一次性只读导入：补回 Claude 已经清理掉的旧会话的用量。只导入 Claude 的记录，和会话日志里同一条消息的会跳过；CC Switch 代理记的那份不导入（和会话日志重复）；费用按这里的价格表重算。</div>' : ""}</div>
   </div></div><div class="pvft">${st.ccswitch.exists ? `<button id="usImp">${imp ? "重新导入" : "导入 CC Switch 历史"}</button>` : ""}<button onclick="usOpen()">返回</button></div></div>`;
   $("#usBack").onclick = () => usOpen();
   const b = $("#usImp"); if (b) b.onclick = async () => { b.disabled = true; b.textContent = "导入中…";
@@ -2066,7 +2039,7 @@ async function saveSetting(ch){
 }
 
 // ---------- 会话管理 ----------
-const SS = {d: null, sel: new Set(), agent: "", q: "", date: "", status: "live", cur: null, hits: null};
+const SS = {d: null, sel: new Set(), q: "", date: "", status: "live", cur: null, hits: null};
 const skey = x => x.agent + ":" + x.id;
 R.sessions = async (keep) => {
   const pg = $("#pg-sessions");
@@ -2114,7 +2087,7 @@ function ssChip(){
 }
 function ssVisible(noTree){
   const q = SS.q.trim().toLowerCase(), since = SS.date ? Date.now() / 1000 - (SS.date === "1" ? (Date.now() / 1000 - new Date().setHours(0, 0, 0, 0) / 1000) : SS.date * 86400) : 0;
-  return SS.d.items.filter(x => (!SS.agent || x.agent === SS.agent) && (noTree || trMatch(x)) &&
+  return SS.d.items.filter(x => (noTree || trMatch(x)) &&
     (!since || (x.last || 0) >= since) && (SS.status === "all" || (SS.status === "archived") === !!x.archived) &&
     (!SS.hits || SS.hits.set.has(skey(x))) &&
     (!q || [x.title, x.first, x.cwd, x.id, x.alias].some(v => String(v || "").toLowerCase().includes(q))));
@@ -2124,10 +2097,10 @@ function ssList(){
   const vis = ssVisible(), flat = ssFlat(ssNest(vis, {ctx: ssCtxOn(), ok: p => ssCtxOk(p)})), rows = flat.filter(nd => !nd.ctx).map(nd => nd.x);
   $("#ssList").innerHTML = flat.length ? `<table class="t"><tr><th style="width:28px"><input type="checkbox" id="ssAllSel"></th><th>会话</th><th>项目</th><th>最近</th><th class="n">大小</th><th></th></tr>
     ${flat.map(nd => { const x = nd.x; return `<tr class="click${SS.cur && skey(SS.cur) === skey(x) ? " sel" : ""}${nd.ctx ? " ctx" : ""}" data-k="${esc(skey(x))}"${nd.ctx ? ' title="搜到的是它的子会话；这个是父会话，带出来看上下文"' : ""}><td><input type="checkbox" data-c="${esc(skey(x))}" ${SS.sel.has(skey(x)) ? "checked" : ""}></td>
-      <td class="tl"><div class="tlr">${nd.d ? `<span class="kd" style="--d:${nd.d}"></span>` : ""}<div class="ell" title="${esc((x.title || "（无标题）") + relTip(x))}">${logo(x.agent)} ${esc(x.title || "（无标题）")}${x.alias ? ' <span class="tag" title="只在本程序里改的名字">别名</span>' : ""}</div>${kcHtml(nd)}${ktagHtml(nd)}</div><span class="s"${nd.d ? ` style="padding-left:${nd.d * 16 + 2}px"` : ""}>${esc(x.first || "")}</span></td>
+      <td class="tl"><div class="tlr">${nd.d ? `<span class="kd" style="--d:${nd.d}"></span>` : ""}<div class="ell" title="${esc((x.title || "（无标题）") + relTip(x))}">${logo()} ${esc(x.title || "（无标题）")}${x.alias ? ' <span class="tag" title="只在本程序里改的名字">别名</span>' : ""}</div>${kcHtml(nd)}${ktagHtml(nd)}</div><span class="s"${nd.d ? ` style="padding-left:${nd.d * 16 + 2}px"` : ""}>${esc(x.first || "")}</span></td>
       <td class="ell" title="${esc(x.cwd)}">${esc(projName(x.cwd))}</td><td class="n">${when(x.last)}</td><td class="n">${kb(x.size)}</td>
-      <td>${x.archived ? '<span class="tag">已归档</span> ' : ""}${x.imported ? (x.agent === "dsh" ? '<span class="tag claude">从 Claude Code 导入</span> ' : '<span class="tag codex">Codex 导入</span> ') : ""}${x.agent === "dsh" ? '<span class="tag dsh">只读</span> ' : x.agent === "cursor" ? `<span class="tag cursor" title="${esc(x.source_name || "Cursor")}">只读</span> ` : x.agent === "opencode" || x.agent === "zcode" || x.agent === "antigravity" ? `<span class="tag ${x.agent}" title="${esc(x.source_name || "")}">只读</span> ` : ""}${x.why ? `<span class="tag warn" title="桌面端列表里为什么看不到">${esc(x.why)}</span> ` : ""}</td></tr>`; }).join("")}</table>`
-    : `<div class="emp">${ic("search")}${SS.d.items.length ? "没有符合筛选的会话" + (TR.sel || SS.q ? "<div><button id='ssClr'>清除筛选</button></div>" : "") : "还没有 Claude Code / Codex 会话"}</div>`;
+      <td>${x.archived ? '<span class="tag">已归档</span> ' : ""}${x.why ? `<span class="tag warn" title="桌面端列表里为什么看不到">${esc(x.why)}</span> ` : ""}</td></tr>`; }).join("")}</table>`
+    : `<div class="emp">${ic("search")}${SS.d.items.length ? "没有符合筛选的会话" + (TR.sel || SS.q ? "<div><button id='ssClr'>清除筛选</button></div>" : "") : "还没有 Claude Code 会话"}</div>`;
   $$("#ssList [data-c]").forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => { c.checked ? SS.sel.add(c.dataset.c) : SS.sel.delete(c.dataset.c); ssBatch(); }; });
   $$("#ssList tr[data-k]").forEach(tr => tr.onclick = () => { const [a, ...i] = tr.dataset.k.split(":"); ssView(a, i.join(":")); treeRender(); });
   foldBind($("#ssList"), () => { ssList(); treeRender(); });
@@ -2147,8 +2120,8 @@ const ssItems = () => [...SS.sel].map(k => { const [agent, ...i] = k.split(":");
 function ssBatch(){
   const n = SS.sel.size, b = $("#ssBatch"); if (!b) return;
   const vis = ssVisible();
-  const nd = [...SS.sel].filter(k => k.startsWith("dsh:")).length, mk = ssMissingKids();
-  b.innerHTML = n ? `<span>已选 ${n} 个${nd ? `<span class="dim" title="DeepSeek Harness 的会话本程序只读：归档 / 删除会跳过它们，导出可以">（${nd} 个 dsh 只能导出）</span>` : ""}</span>${mk.length ? `<button class="ghost" id="ssAddKids" title="选中的主会话下面还有没勾上的子会话">＋ 加上 ${mk.length} 个子会话</button>` : ""}<span style="flex:1"></span><button data-b="archive">${ic("archive")} 归档</button><button data-b="unarchive">取消归档</button><button data-b="export">${ic("file")} 导出</button><button class="danger" data-b="delete">${ic("trash")} 删除</button><button class="ghost" data-b="clear">${ic("x")}</button>`
+  const mk = ssMissingKids();
+  b.innerHTML = n ? `<span>已选 ${n} 个</span>${mk.length ? `<button class="ghost" id="ssAddKids" title="选中的主会话下面还有没勾上的子会话">＋ 加上 ${mk.length} 个子会话</button>` : ""}<span style="flex:1"></span><button data-b="archive">${ic("archive")} 归档</button><button data-b="unarchive">取消归档</button><button data-b="export">${ic("file")} 导出</button><button class="danger" data-b="delete">${ic("trash")} 删除</button><button class="ghost" data-b="clear">${ic("x")}</button>`
     : `<span class="dim">勾选多个可以批量归档 / 导出 / 删除</span><span style="flex:1"></span>${TR.sel && vis.length ? `<button id="ssGrpEx" title="把左侧选中的这一组全部导出">${ic("file")} 导出这一组（${vis.length}）</button>` : ""}<span class="dim">${vis.length} / ${SS.d.items.length} 个</span>`;
   $$("#ssBatch [data-b]").forEach(x => x.onclick = () => ssAct(x.dataset.b, ssItems()));
   const ak = $("#ssAddKids"); if (ak) ak.onclick = () => { mk.forEach(k => SS.sel.add(k)); ssList(); };
@@ -2164,7 +2137,6 @@ async function ssFulltext(){
 // 工具调用收成一行（小图标 + 工具名 + 摘要，点开看完整输入和结果），连着的几个工具合成一组；思考过程收起来。
 // 展开的内容点开时才画（大会话也不卡）；只读，不改任何应用的数据。
 const CHAT = {seq: 0, data: {}};
-const APN = {claude: "Claude", codex: "Codex", dsh: "DeepSeek Harness", cursor: "Cursor", opencode: "OpenCode", zcode: "ZCode", antigravity: "Antigravity"};
 // 小号 Markdown：先整段转义再认格式，不放任何原始 HTML；链接只认 http(s)
 function mdInline(s){
   const codes = [];
@@ -2286,52 +2258,24 @@ function toolRowHtml(t, i){
   return `<details class="tcall${t.err ? " bad" : ""}" data-ci="${i}"><summary class="tsm">${head}</summary><div class="tbody"></div></details>`;
 }
 const cpBtn = (i, tip) => `<button class="ccp" data-ccp="${i}" title="${tip || "复制"}">${ic("clipboard")}</button>`;
-// ---------- 0.5.2：对话气泡跟着来源应用换样式 ----------
-// 每个应用一套浅色 / 深色变量 + 形状。参考各家自己界面的公开样式（配色、圆角、字体、工具行的样子），在这里自己重写成 CSS；
-// 不用对方的图片、字体文件或代码，标识沿用上面 ICON 里已有的 SVG。来源见 README「对话样式」。
+// ---------- 0.5.2：对话气泡的样子 ----------
+// 一套浅色 / 深色变量 + 形状，参考 Claude 自己界面的公开样式（配色、圆角、字体、工具行的样子），在这里自己重写成 CSS。
 // l / d：浅色 / 深色的颜色；s：两种模式共用的形状。mark：工具行前面的小圆点（成功 ok 色、出错 bad 色），tic：要不要工具小图标
 const CHTH = {
-  "claude": {"s": {"r": "16px", "af": "var(--serif)", "afs": "15px", "alh": "1.7", "mark": "●", "tic": "none"},
-    "l": {"ub": "#f0eee6", "uf": "#141413", "ubd": "transparent", "link": "#c96442", "ok": "#5f8f3e", "bad": "#bf4d43", "code": "#1f1e1d", "pane": "transparent", "av": "#d97757", "avbg": "transparent", "think": "#e3dacc"},
-    "d": {"ub": "#393937", "uf": "#faf9f5", "ubd": "transparent", "link": "#e08a6b", "ok": "#8fb573", "bad": "#e5766b", "code": "#1a1918", "pane": "transparent", "av": "#d97757", "avbg": "transparent", "think": "#4a4945"}},
-  "codex": {"s": {"r": "16px", "p": "8px 14px", "mw": "min(680px,77%)", "bdw": "1px", "af": "var(--sans)", "afs": "14.5px", "alh": "1.65", "mark": "•", "tic": "none"},
-    "l": {"ub": "#e3f4ec", "uf": "#0d0d0d", "ubd": "#bfe5d3", "link": "#0b8a6b", "ok": "#10a37f", "bad": "#d1453b", "code": "#0d0d0d", "pane": "#ffffff", "av": "#0d0d0d", "avbg": "#e3f4ec", "think": "#bfe5d3"},
-    "d": {"ub": "#163a2e", "uf": "#ececec", "ubd": "#1f5a46", "link": "#3ad29a", "ok": "#19c37d", "bad": "#f26d61", "code": "#0d0d0d", "pane": "#1b1b1b", "av": "#ececec", "avbg": "#163a2e", "think": "#2c4a3f"}},
-  "cursor": {"s": {"r": "8px", "p": "8px 12px", "mw": "100%", "al": "stretch", "bdw": "1px", "af": "var(--sans)", "afs": "14px", "alh": "1.6", "tic": "inline-flex"},
-    "l": {"ub": "#f3f3f3", "uf": "#141414", "ubd": "#14141426", "link": "#3c7cab", "ok": "#1f8a65", "bad": "#cf2d56", "code": "#141414", "pane": "#fcfcfc", "av": "#141414", "avbg": "#ededed", "think": "#14141426"},
-    "d": {"ub": "#262626", "uf": "#e4e4e4", "ubd": "#e4e4e426", "link": "#88c0d0", "ok": "#3fa266", "bad": "#e34671", "code": "#141414", "pane": "#181818", "av": "#e4e4e4", "avbg": "#262626", "think": "#e4e4e426"}},
-  "dsh": {"s": {"r": "22px", "p": "10px 16px", "mw": "calc(100% - 88px)", "uff": "var(--sans)", "af": "var(--sans)", "afs": "16px", "alh": "1.5", "tic": "inline-flex"},
-    "l": {"ub": "#edf3fe", "uf": "#0f1115", "ubd": "transparent", "link": "#3964fe", "ok": "#16a34a", "bad": "#dc2626", "code": "#1e1f22", "pane": "#ffffff", "av": "#4d6bfe", "avbg": "#edf3fe", "think": "#dbe5fd"},
-    "d": {"ub": "#2c2c2e", "uf": "#f9fafb", "ubd": "transparent", "link": "#7aa0ff", "ok": "#4ade80", "bad": "#f87171", "code": "#1e1f22", "pane": "#151517", "av": "#5686fe", "avbg": "#2c2c2e", "think": "#3a3a3d"}},
-  "opencode": {"s": {"r": "0", "p": "8px 12px", "mw": "100%", "al": "stretch", "bdw": "0px", "blw": "3px", "uff": "var(--mono)", "af": "var(--mono)", "afs": "13.5px", "alh": "1.6", "tf": "var(--mono)", "tic": "inline-flex"},
-    "l": {"ub": "#fafafa", "uf": "#1a1a1a", "ubd": "#3b7dd8", "link": "#3b7dd8", "ok": "#3d9a57", "bad": "#d1383d", "code": "#141414", "pane": "#ffffff", "av": "#3b7dd8", "avbg": "transparent", "think": "#d4d4d4"},
-    "d": {"ub": "#141414", "uf": "#eeeeee", "ubd": "#fab283", "link": "#fab283", "ok": "#7fd88f", "bad": "#e06c75", "code": "#141414", "pane": "#0a0a0a", "av": "#fab283", "avbg": "transparent", "think": "#484848"}},
-  "zcode": {"s": {"r": "14px 2px 14px 14px", "p": "8px 14px", "mw": "min(640px,80%)", "bdw": "1px", "uff": "'Geist',var(--sans)", "af": "'Geist',var(--sans)", "afs": "14.5px", "alh": "1.65", "tic": "inline-flex"},
-    "l": {"ub": "#f4f4f5", "uf": "#171717", "ubd": "#e4e4e7", "link": "#171717", "ok": "#16a34a", "bad": "#dc2626", "code": "#171717", "pane": "#ffffff", "av": "#171717", "avbg": "#f4f4f5", "think": "#e4e4e7"},
-    "d": {"ub": "#262626", "uf": "#fafafa", "ubd": "#404040", "link": "#fafafa", "ok": "#4ade80", "bad": "#f87171", "code": "#171717", "pane": "#161616", "av": "#fafafa", "avbg": "#262626", "think": "#404040"}},
-  "antigravity": {"s": {"r": "18px", "p": "10px 14px", "mw": "min(720px,82%)", "bdw": "0", "af": "var(--sans)", "afs": "14.5px", "alh": "1.65", "mark": "●", "tic": "inline-flex"},
-    "l": {"ub": "#e8f0fe", "uf": "#1a1a1a", "ubd": "transparent", "link": "#1a73e8", "ok": "#1e8e3e", "bad": "#d93025", "code": "#202124", "pane": "#ffffff", "av": "#4285f4", "avbg": "#e8f0fe", "think": "#d2e3fc"},
-    "d": {"ub": "#2a3340", "uf": "#e8eaed", "ubd": "transparent", "link": "#8ab4f8", "ok": "#81c995", "bad": "#f28b82", "code": "#202124", "pane": "#15181d", "av": "#8ab4f8", "avbg": "#2a3340", "think": "#3c4654"}}
+  "s": {"r": "16px", "af": "var(--serif)", "afs": "15px", "alh": "1.7", "mark": "●", "tic": "none"},
+  "l": {"ub": "#f0eee6", "uf": "#141413", "ubd": "transparent", "link": "#c96442", "ok": "#5f8f3e", "bad": "#bf4d43", "code": "#1f1e1d", "av": "#d97757", "avbg": "transparent", "think": "#e3dacc"},
+  "d": {"ub": "#393937", "uf": "#faf9f5", "ubd": "transparent", "link": "#e08a6b", "ok": "#8fb573", "bad": "#e5766b", "code": "#1a1918", "av": "#d97757", "avbg": "transparent", "think": "#4a4945"}
 };
 const CHV = {ub: "--cu-bg", uf: "--cu-fg", ubd: "--cu-bd", link: "--c-link", ok: "--c-ok", bad: "--c-bad", code: "--c-code", avbg: "--c-avbg", think: "--c-think"};
-const CHS = {r: "--cu-r", p: "--cu-p", mw: "--cu-mw", al: "--cu-al", bdw: "--cu-bdw", blw: "--cu-blw", uff: "--cu-font", af: "--ca-font", afs: "--ca-fs", alh: "--ca-lh", tf: "--c-tfont", tic: "--c-tic"};
+const CHS = {r: "--cu-r", af: "--ca-font", afs: "--ca-fs", alh: "--ca-lh", tic: "--c-tic"};
 function chatThCss(){
   const vars = (o, m) => Object.entries(o).filter(([k]) => m[k]).map(([k, x]) => `${m[k]}:${x}`).join(";");
-  const L = [], D = [];
-  for (const [a, t] of Object.entries(CHTH)) {
-    const c = `.chat.th-${a}`, mk = t.s.mark ? `;--c-mark:"${t.s.mark}"` : "";
-    L.push(`${c}{${vars(t.s, CHS)}${mk};${vars(t.l, CHV)}}`, `${c} .chd .cav .logo{color:${t.l.av}}`);
-    D.push(`${c}{${vars(t.d, CHV)}}`, `${c} .chd .cav .logo{color:${t.d.av}}`);
-    if (t.l.pane !== "transparent") L.push(`.chatpv:has(>.chat.th-${a}){background:${t.l.pane};border-radius:12px;padding:0 14px}`);
-    if (t.d.pane !== "transparent") D.push(`.chatpv:has(>.chat.th-${a}){background:${t.d.pane}}`);
-  }
+  const L = [`.chat{${vars(CHTH.s, CHS)};--c-mark:"${CHTH.s.mark}";${vars(CHTH.l, CHV)}}`, `.chat .chd .cav .logo{color:${CHTH.l.av}}`];
+  const D = [`.chat{${vars(CHTH.d, CHV)}}`, `.chat .chd .cav .logo{color:${CHTH.d.av}}`];
   return L.join("\n") + "\n" + D.map(r => `:root[data-theme="dark"] ${r}`).join("\n")
     + `\n@media (prefers-color-scheme:dark){\n${D.map(r => `:root:not([data-theme="light"]) ${r}`).join("\n")}\n}`;
 }
 if (typeof document !== "undefined") { const st = document.createElement("style"); st.id = "chatThCss"; st.textContent = chatThCss(); document.head.appendChild(st); }
-// 气泡样式：app = 跟着会话来源应用（缺省）；unified = 统一用上面那套（Claude 风格）
-const chatStyle = () => typeof store !== "undefined" && store.get("ccss.chatstyle") === "unified" ? "unified" : "app";
-const chatTh = agent => chatStyle() === "unified" ? "uni" : CHTH[agent] ? agent : "claude";
 // 文本宽度：窄 / 标准 / 宽 / 全宽（0），或者拖滑块 520–1600 px（跟着字号放大）
 const CHW = [[680, "窄"], [860, "标准"], [1120, "宽"], [0, "全宽"]], CHW_MIN = 520, CHW_MAX = 1600, CHW_DEF = 860;
 const chatWNorm = v => v === "" || v == null || isNaN(+v) ? CHW_DEF : +v === 0 ? 0 : Math.min(CHW_MAX, Math.max(CHW_MIN, Math.round(+v)));
@@ -2342,36 +2286,25 @@ function applyChatW(w, save = true){
   rdSync();
   if (save) { clearTimeout(applyChatW.t); applyChatW.t = setTimeout(() => api("/api/settings", {chat_width: w}).catch(() => {}), 500); }
 }
-function applyChatStyle(v, save = true){
-  v = v === "unified" ? "unified" : "app"; store.set("ccss.chatstyle", v);
-  $$(".chat[data-ag]").forEach(c => { c.className = c.className.replace(/\s*\bth-\S+/g, "") + " th-" + chatTh(c.dataset.ag); });
-  rdSync();
-  if (save) api("/api/settings", {chat_style: v}).catch(() => {});
-}
-const rdStyleCtl = () => `<span class="seg" data-rd="style"><button data-v="app" title="Codex 绿色气泡、Claude 米色气泡……照各应用自己的样子">跟随应用</button><button data-v="unified" title="所有会话都用同一种样式">统一样式</button></span>`;
 const rdWidthCtl = () => `<span class="rdw"><span class="seg" data-rd="w">${CHW.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join("")}</span><input type="range" data-rd="wr" min="${CHW_MIN}" max="${CHW_MAX}" step="20" title="拖动调整对话文本宽度"><b data-rd="wv"></b></span>`;
-const rdPop = () => `<div class="rdl">对话气泡样式</div>${rdStyleCtl()}<div class="rdl">文本宽度</div>${rdWidthCtl()}<div class="rdn">会记住；设置 → 外观与窗口里也能改</div>`;
+const rdPop = () => `<div class="rdl">文本宽度</div>${rdWidthCtl()}<div class="rdn">会记住；设置 → 外观与窗口里也能改</div>`;
 function rdSync(){
-  const w = chatW(), v = chatStyle();
-  $$('[data-rd="style"] button').forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  const w = chatW();
   $$('[data-rd="w"] button').forEach(b => b.classList.toggle("on", +b.dataset.v === w));
   $$('[data-rd="wr"]').forEach(r => { if (document.activeElement !== r) r.value = w || CHW_MAX; });
   $$('[data-rd="wv"]').forEach(e => e.textContent = w ? w + " px" : "全宽");
 }
 function rdBind(root){
-  root.querySelectorAll('[data-rd="style"] button').forEach(b => b.onclick = () => applyChatStyle(b.dataset.v));
   root.querySelectorAll('[data-rd="w"] button').forEach(b => b.onclick = () => applyChatW(b.dataset.v));
   root.querySelectorAll('[data-rd="wr"]').forEach(r => r.oninput = () => applyChatW(r.value));
   rdSync();
 }
 (async () => { try { const st = await api("/api/settings");       // 网页存储被清过时，从设置文件找回来
-  if (store.get("ccss.chatw") == null && st.chat_width != null) applyChatW(st.chat_width, false);
-  if (store.get("ccss.chatstyle") == null && st.chat_style) applyChatStyle(st.chat_style, false); } catch(e){} })();
-function chatHtml(entries, agent, opt = {}){
+  if (store.get("ccss.chatw") == null && st.chat_width != null) applyChatW(st.chat_width, false); } catch(e){} })();
+function chatHtml(entries){
   if (!entries || !entries.length) return '<div class="empty">（没有对话内容）</div>';
-  const key = "c" + (++CHAT.seq), es = entries.map(chatNorm); CHAT.data[key] = {es, agent};
+  const key = "c" + (++CHAT.seq), es = entries.map(chatNorm); CHAT.data[key] = {es};
   const ks = Object.keys(CHAT.data); if (ks.length > 12) delete CHAT.data[ks[0]];
-  const name = APN[agent] || "Claude";
   let html = "", tools = [], lastDay = "", head = true;
   const flush = () => { if (!tools.length) return;
     html += tools.length === 1 ? `<div class="ctools one">${toolRowHtml(tools[0].e, tools[0].i)}</div>`
@@ -2379,19 +2312,19 @@ function chatHtml(entries, agent, opt = {}){
     tools = []; };
   es.forEach((e, i) => {
     const d = e.ts ? new Date(e.ts * 1000).toLocaleDateString("zh-CN", {month: "long", day: "numeric", weekday: "short"}) : "";
-    if (d && d !== lastDay && !opt.noDay) { flush(); html += `<div class="cday">${esc(d)}</div>`; lastDay = d; }
+    if (d && d !== lastDay) { flush(); html += `<div class="cday">${esc(d)}</div>`; lastDay = d; }
     if (e.role === "tool") { tools.push({e, i}); return; }
     flush();
     if (e.role === "user") { head = true;
       const long = e.text.length > 1500 || e.text.split("\n").length > 24;
       html += `<div class="cm u"><div class="cbub${long ? " clamp" : ""}">${esc(e.text)}</div>${long ? `<a class="cmore" data-cmore>展开全文</a>` : ""}<div class="cmeta">${e.ts ? `<span>${when(e.ts)}</span>` : ""}${cpBtn(i)}</div></div>`; return; }
     if (e.role === "thinking") { html += `<details class="cthink" data-ci="${i}"><summary>${ic("sparkles")}<span>思考过程</span><span class="dim">${(e.text || "").length} 字</span></summary><div class="tbody"></div></details>`; return; }
-    const who = head ? `<div class="chd"><span class="cav">${logo(agent || "claude")}</span><b>${esc(name + (e.model ? " · " + e.model : ""))}</b>${e.ts ? `<span>${when(e.ts)}</span>` : ""}</div>` : "";
+    const who = head ? `<div class="chd"><span class="cav">${logo()}</span><b>${esc("Claude" + (e.model ? " · " + e.model : ""))}</b>${e.ts ? `<span>${when(e.ts)}</span>` : ""}</div>` : "";
     head = false;
     html += `<div class="cm a">${who}<div class="md">${mdHtml(e.text)}</div><div class="cacts">${cpBtn(i)}</div></div>`;
   });
   flush();
-  return `<div class="chat th-${chatTh(agent)}" data-ag="${esc(agent || "claude")}" data-chat="${key}">${html}</div>`;
+  return `<div class="chat" data-chat="${key}">${html}</div>`;
 }
 function chatFill(det){
   const box = det.closest("[data-chat]"), C = box && CHAT.data[box.dataset.chat], b = det.querySelector(":scope > .tbody");
@@ -2418,17 +2351,16 @@ async function chatSub(aid, desc){
   const cur = SS.cur; if (!cur) return;
   openDlg("子代理记录" + (desc ? "：" + desc : ""), '<div class="empty">读取…</div>', `<button onclick="closeDlg()">关闭</button>`);
   try { const r = await api(`/api/sessions/read?agent=${cur.agent}&id=${encodeURIComponent(cur.id)}&sub=${encodeURIComponent(aid)}&rich=1&limit=600`);
-    const html = `<div class="pv chatpv" style="max-height:calc(calc(100*var(--vh)) - 260px)">${r.cut ? `<div class="dim cnote">只显示了最近的 ${r.entries.length} 条，前面还有 ${r.cut} 条</div>` : ""}${chatHtml(r.entries, cur.agent)}</div>`;
+    const html = `<div class="pv chatpv" style="max-height:calc(calc(100*var(--vh)) - 260px)">${r.cut ? `<div class="dim cnote">只显示了最近的 ${r.entries.length} 条，前面还有 ${r.cut} 条</div>` : ""}${chatHtml(r.entries)}</div>`;
     openDlg("子代理记录" + (desc ? "：" + desc : ""), html, `<button onclick="closeDlg()">关闭</button>`); $("#dlg").classList.add("wide");
     const pv = $("#dlgBody .chatpv"); if (pv) pv.scrollTop = pv.scrollHeight;
   } catch(e){ openDlg("子代理记录", `<div class="miss">${esc(e.message)}</div>`, `<button onclick="closeDlg()">关闭</button>`); }
 }
 // ---------- 0.5.1 Token 流转：把会话里每一次模型调用的真实用量按顺序回放 ----------
-// 数据来自 /api/sessions/tokenflow：后端用和「用量」页同一套解析（Claude 的 message.usage、Codex 的 token_count / token_usage_record、
-// DeepSeek Harness 的 usage），一次调用一条：新输入 / 缓存读 / 缓存写 → 模型 → 输出（含思考）→ 工具调用 → 下一次的输入。
+// 数据来自 /api/sessions/tokenflow：后端用和「用量」页同一套解析（message.usage），
+// 一次调用一条：新输入 / 缓存读 / 缓存写 → 模型 → 输出（含思考）→ 工具调用 → 下一次的输入。
 // 带子的宽度、粒子的个数都按真实 token 数线性换算：输入侧每个粒子 = uIn 个 token；输出通常小两三个数量级，输出侧整体放大 k 倍
 // （每个粒子 = uIn / k 个 token），图例里写明。粒子按「累计取整」发：放完整个会话，每一路的粒子总数 = 这一路 token 总数 ÷ 每粒 token 数（取整）。
-const TF_AG = ["claude", "codex", "dsh"];
 // ---------- 0.5.1：两个流转图共用的画法（渐变带子、发光粒子、缓动、悬停提示、数字滚动、标签避让） ----------
 const fxE = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;      // 缓入缓出（三次）
 const fxO = p => 1 - Math.pow(1 - p, 3);                                          // 缓出（三次）
@@ -2607,7 +2539,7 @@ function tfColors(){
   const cs = getComputedStyle(document.documentElement), g = k => cs.getPropertyValue(k).trim();
   const o = {cr: g("--u1"), cw: g("--u4"), inp: g("--u2"), out: g("--u3"), rs: g("--u5"), tool: g("--u7"), sub: g("--u6"), text: g("--text"), muted: g("--muted"),
           faint: g("--faint"), line: g("--line"), panel: g("--panel"), panel2: g("--panel2"), font: getComputedStyle(document.body).fontFamily,
-          claude: g("--claude"), codex: g("--cxn"), dsh: g("--dsh")};
+          claude: g("--claude"), ds: g("--ds")};
   // 深色底上带子要更亮一点才看得清，浅色底上淡一点不糊
   const [r, gg, b] = fxRGB(o.panel), dark = (r * .299 + gg * .587 + b * .114) < 128;
   return Object.assign(o, {dark, bA: dark ? .5 : .42, bB: dark ? .2 : .14, gA: dark ? .09 : .07});
@@ -2761,11 +2693,11 @@ function tfLoop(ts){
   TF.raf = requestAnimationFrame(tfLoop);
 }
 function tfLegend(){
-  const d = TF.d, m = TF.m, T = d.totals || {}, agent = d.agent;
+  const d = TF.d, m = TF.m, T = d.totals || {};
   return `累计到播放位置为止；整个会话：${(T.calls ?? m.calls.length).toLocaleString()} 次调用、合计 ${fmtN(T.tot)} tokens${T.cost != null ? `、${fmtC(T.cost)}` : ""}${d.cut ? `（只回放最后 ${m.calls.length} 次，前面还有 ${d.cut} 次）` : ""}。
       带子宽度和粒子个数都按真实 token 数换算：输入侧 1 个粒子 = <b>${m.uIn.toLocaleString()}</b> tokens${m.k > 1 ? `；输出侧放大 <b>×${m.k}</b>（带子宽度也 ×${m.k}），1 个粒子 = <b>${(+m.uOut.toPrecision(3)).toLocaleString()}</b> tokens。按真实比例，输出只占整个会话 tokens 的 <b>${fxPct(m.total.out, m.total.inp + m.total.cr + m.total.cw + m.total.out)}</b>，可以切到「真实比例」看` : `；输出侧和输入侧同一比例（真实比例，不放大）`}。工具调用每个点 = 1 次调用（一次最多画 24 个）。
       先后和真实顺序一样：整段输入进模型 → 输出（先思考、后回复）→ 工具调用 → 工具结果回到下一次调用的输入。
-      数据和「用量」页同一套口径（${agent === "codex" ? "Codex 的 token_count / token_usage_record" : agent === "dsh" ? "DeepSeek Harness 记录里的 usage" : "Claude Code 记录里每次回复的 message.usage，含子代理"}）；底部时间轴每根柱是一次调用，竖线是你说话的轮次。`;
+      数据和「用量」页同一套口径（Claude Code 记录里每次回复的 message.usage，含子代理）；底部时间轴每根柱是一次调用，竖线是你说话的轮次。`;
 }
 const fxPct = (a, b) => !b ? "—" : (a / b * 100 < 1 ? (a / b * 100).toFixed(2) : (a / b * 100).toFixed(1)) + "%";
 // 比例切换（两个流转图共用一个设置）+ 单位说明
@@ -2949,7 +2881,7 @@ function tfFollowNew(k){                               // 跟随中来了新调�
   if (!TF.play) { TF.k = Math.min(n - 1, k + 1); TF.t = 0; TF.parts = null; tfSetPlay(true); }
   tfDraw(); tfStats();
 }
-// 全局「实时」：打开最近在动的那个会话（Claude Code / Codex / DeepSeek Harness），切到 Token 流转并跟随
+// 全局「实时」：打开最近在动的那个会话，切到 Token 流转并跟随
 async function tfGlobalLive(){
   let a;
   try { a = await api("/api/sessions/tokenflow/active"); } catch(e){ toast("❌ " + e.message, 5000); return; }
@@ -2965,12 +2897,11 @@ async function tfGlobalLive(){
 // 浅色底 = 整段时间的总量，实色 = 播放到当前位置的累计；粒子按当前时间桶的真实 token 数发出。实时：数据版本变了就回新的聚合，新增的部分化成一波粒子流进去。
 const UF = {d: null, m: null, g: null, pos: 0, play: false, speed: 1, raf: 0, last: 0, clock: 0, P: [], emit: 0, qk: "", seen: false, io: null, ac: null,
             lv: {on: false, ac: null, busy: false, err: "", at: 0}, hits: [], strip: null, col: null, sv: 0, drag: false};
-const UF_APP = {"claude-code": "Claude Code", "claude-desktop": "Claude 桌面", codex: "Codex", dsh: "DeepSeek Harness"};
+const UF_APP = {"claude-code": "Claude Code", "claude-desktop": "Claude 桌面"};
 const UF_CAT = ["cr", "cw", "inp"], UF_OUT = ["rp", "rs"], UF_WAIT = 15, UF_MAXP = 2400, UF_BUD = 60;
 const ufCat = k => tr({cr: "缓存读", cw: "缓存写", inp: "新输入", rp: "回复", rs: "思考"}[k]);
 const ufMod = s => s === "\x00other" ? tr("其他模型") : tfShort(s);
 const ufApp = a => tr(UF_APP[a] || a || "?");
-const ufAppCol = (C, a) => a === "codex" ? C.codex : a === "dsh" ? C.dsh : String(a).startsWith("claude") ? C.claude : C.sub;
 function ufModel(d){
   const A = d.apps.length, M = d.models.length, N = d.buckets.length, L = [], idx = {};
   const add = (key, kind, s, t, cat) => { idx[key] = L.length; L.push({key, kind, s, t, cat}); };
@@ -3071,7 +3002,7 @@ function ufPlan(m, u, k){
 function ufScale(){ const m = UF.m; if (!m) return; UF.k = ufK(m); UF.u = ufUnit(m, UF.k); UF.plan = ufPlan(m, UF.u, UF.k); }
 function ufColors(){ return tfColors(); }
 function ufLinkCols(C, m, l){
-  if (l.kind === "ab") return [ufAppCol(C, m.d.apps[l.s]), C[l.cat]];
+  if (l.kind === "ab") return [C.claude, C[l.cat]];
   if (l.kind === "bc") return [C[l.cat], C[l.cat]];
   return [l.t === "rs" ? C.rs : C.out, l.t === "rs" ? C.rs : C.out];
 }
@@ -3125,7 +3056,7 @@ function ufDraw(){
     const full = {a: g.va, c: g.vc, m: g.vm, o: g.vo}, active = UF.play || UF.P.length;
     const F1 = `${fs}px ${FN}`, F2 = `600 ${fs + .5}px ${FN}`, FB = `600 ${fs - 1.5}px ${FN}`;
     for (const col of ["a", "c", "m", "o"]) g.N[col].forEach((nd, i) => {
-      const color = col === "a" ? ufAppCol(C, m.d.apps[i]) : col === "c" ? C[UF_CAT[i]] : col === "m" ? (modelBrand(m.d.models[i]) === "claude" ? C.claude || C.text : C.text) : (i ? C.rs : C.out);
+      const color = col === "a" ? C.claude : col === "c" ? C[UF_CAT[i]] : col === "m" ? (modelBrand(m.d.models[i]) === "claude" ? C.claude || C.text : C.text) : (i ? C.rs : C.out);
       const fv = full[col][i], r = fv ? Math.min(1, nodeCur(col, i) / fv) : 0, rr = Math.min(9, nd.h / 2), cp = new Path2D();
       cp.roundRect ? cp.roundRect(nd.x, nd.y, nd.w, nd.h, rr) : cp.rect(nd.x, nd.y, nd.w, nd.h);
       x.fillStyle = C.panel; x.fill(cp); x.fillStyle = fxA(color, C.dark ? .13 : .09); x.fill(cp);
@@ -3394,22 +3325,16 @@ async function ssView(agent, id, lim){
   if (SS.cur.agent !== agent || SS.cur.id !== id) return;
   if (dt && dt.item) x = Object.assign({}, dt.item, x, {resume: dt.item.resume, file: dt.item.file});
   const g = trGroup(x.gacct);
-  box.innerHTML = `<h3>${logo(agent)} <span class="ell" style="max-width:none;flex:1">${esc(x.title || "（无标题）")}</span>
-      <span class="menu" id="svRd"><button class="ghost" id="svRdB" title="阅读设置：气泡样式、文本宽度">${ic("type")}</button><div class="list rdpop">${rdPop()}</div></span>
+  box.innerHTML = `<h3>${logo()} <span class="ell" style="max-width:none;flex:1">${esc(x.title || "（无标题）")}</span>
+      <span class="menu" id="svRd"><button class="ghost" id="svRdB" title="阅读设置：文本宽度">${ic("type")}</button><div class="list rdpop">${rdPop()}</div></span>
       <button class="ghost" id="svRen" title="改名">${ic("pencil")}</button>
       <span class="menu" id="svMore"><button class="ghost" id="svMoreB">${ic("more")}</button><div class="list">
         <button data-v="md">${ic("file")} 导出 Markdown</button><button data-v="html">${ic("file")} 导出 HTML</button><button data-v="jsonl">${ic("file")} 导出原始 jsonl</button>
-        
-        ${agent === "opencode" || agent === "zcode" ? (x.resume ? `<button data-v="copy">${ic("copy")} 复制继续命令（opencode 命令行）</button>` : "")
-          : agent === "dsh" ? `<button data-v="copy">${ic("copy")} 复制继续命令（dsh 命令行）</button>`
-          : agent === "cursor" ? `${x.resume ? `<button data-v="copy">${ic("copy")} 复制继续命令（cursor-agent）</button>` : ""}`
-          : `<button data-v="arch">${ic("archive")} ${x.archived ? "取消归档" : "归档"}</button><button data-v="copy">${ic("copy")} 复制继续命令</button>
-        <button data-v="del" class="danger">${ic("trash")} 删除（进回收站）</button>`}</div></span>
-      ${agent === "opencode" || agent === "zcode" || agent === "antigravity" ? `<button class="primary" id="svOpen" title="${APPN[agent]} 的会话本程序只读；请用导出 / 导入">${ic("file")} 导出…</button>` :
-        agent === "dsh" ? `<button class="primary" id="svOpen" title="DeepSeek Harness 的会话在它自己的桌面版里接着聊；这里复制命令行用的继续命令">${ic("copy")} 继续…</button>` :
-        agent === "cursor" ? `<button class="primary" id="svOpen" title="Cursor 的对话在 Cursor 里接着聊；本程序可导出后再导入 Claude Code">${ic("file")} 导出…</button>` : `<button class="primary" id="svOpen" title="在终端里接着这个会话">${ic("play")} 继续</button>`}</h3>
-    <div class="dim" style="font-size:calc(13px*var(--fk));margin:-4px 0 8px;word-break:break-all">${g ? (g.kind === "unknown" ? "未知账号" : acm(g.rid, g.masked)) + " " + eyeB() + " · " : ""}${agent === "dsh" ? `<span class="tag dsh">DeepSeek Harness · 只读</span> ${x.model ? esc(x.model) + " · " : ""}` : agent === "cursor" ? `<span class="tag cursor">${esc(x.source_name || "Cursor")} · 只读</span> ${x.model ? esc(x.model) + " · " : ""}${x.mode ? esc(x.mode) + " · " : ""}${x.subagent ? "子代理 · " : ""}` : agent === "opencode" || agent === "zcode" ? `<span class="tag ${agent}">${esc(x.source_name || APPN[agent])} · 只读</span> ${x.model ? esc(x.model) + " · " : ""}${x.subagent ? "子代理 · " : ""}` : ""}<span title="${esc(x.cwd || "")}">${esc(x.cwd || "")}</span> · ${esc(id)}${x.alias ? ` · 原名「${esc(x.tool_title || "")}」` : ""}</div>
-    <div class="pv chatpv" id="svPv">${r.cut ? `<div class="cnote">只显示了最近的 ${r.entries.length} 条，前面还有 ${r.cut} 条${lim < 5000 ? ` <button class="ghost" id="svMoreE">加载更早的</button>` : "（导出能看全部）"}</div>` : ""}${chatHtml(r.entries, agent)}</div>`;
+        <button data-v="arch">${ic("archive")} ${x.archived ? "取消归档" : "归档"}</button><button data-v="copy">${ic("copy")} 复制继续命令</button>
+        <button data-v="del" class="danger">${ic("trash")} 删除（进回收站）</button></div></span>
+      <button class="primary" id="svOpen" title="在终端里接着这个会话">${ic("play")} 继续</button></h3>
+    <div class="dim" style="font-size:calc(13px*var(--fk));margin:-4px 0 8px;word-break:break-all">${g ? (g.kind === "unknown" ? "未知账号" : acm(g.rid, g.masked)) + " " + eyeB() + " · " : ""}<span title="${esc(x.cwd || "")}">${esc(x.cwd || "")}</span> · ${esc(id)}${x.alias ? ` · 原名「${esc(x.tool_title || "")}」` : ""}</div>
+    <div class="pv chatpv" id="svPv">${r.cut ? `<div class="cnote">只显示了最近的 ${r.entries.length} 条，前面还有 ${r.cut} 条${lim < 5000 ? ` <button class="ghost" id="svMoreE">加载更早的</button>` : "（导出能看全部）"}</div>` : ""}${chatHtml(r.entries)}</div>`;
   { const pv = $("#svPv"), old = SS.pvKeep; SS.pvKeep = null;
     pv.scrollTop = old != null ? pv.scrollHeight - old : pv.scrollHeight;
     const me = $("#svMoreE"); if (me) me.onclick = () => { SS.pvKeep = pv.scrollHeight - pv.scrollTop; me.disabled = true; ssView(agent, id, Math.min(5000, lim * 3)); }; }
@@ -3417,9 +3342,7 @@ async function ssView(agent, id, lim){
   $("#svRdB").onclick = e => { e.stopPropagation(); $$(".menu.open").forEach(m => m !== $("#svRd") && m.classList.remove("open")); $("#svRd").classList.toggle("open"); };
   $("#svRd .list").onclick = e => e.stopPropagation();          // 在里面点不收起
   rdBind($("#svRd"));
-  if (agent === "opencode" || agent === "zcode" || agent === "antigravity" || agent === "cursor") $("#svOpen").onclick = () => ssExport([{agent, id}], "md");
-  else if (agent === "dsh") $("#svOpen").onclick = () => { copyText(x.resume || id); toast("已复制 dsh 命令行的继续命令。用桌面版的话，在 DeepSeek Harness 的会话列表里点开它就能接着聊（本程序不改 dsh 的会话）", 7000); };
-  else $("#svOpen").onclick = async () => { try { const o = await api("/api/sessions/open", {agent, id}); toast(o.ok === false ? "❌ " + o.error : "✅ 已在新终端里打开"); } catch(e){ toast("❌ " + e.message, 5000); } };
+  $("#svOpen").onclick = async () => { try { const o = await api("/api/sessions/open", {agent, id}); toast(o.ok === false ? "❌ " + o.error : "✅ 已在新终端里打开"); } catch(e){ toast("❌ " + e.message, 5000); } };
   $("#svMoreB").onclick = e => { e.stopPropagation(); $("#svMore").classList.toggle("open"); };
   $$("#svMore [data-v]").forEach(b => b.onclick = () => { $("#svMore").classList.remove("open"); const v = b.dataset.v;
     if (v === "md" || v === "jsonl" || v === "html") return ssExport([{agent, id}], v);
@@ -3430,7 +3353,7 @@ async function ssView(agent, id, lim){
 // 列表里登记着、但对话文件已经没了（比如 API 模式里的旧条目）：照样显示，只给能做的操作
 function ssOrphan(agent, id, x, box){
   const g = trGroup(x.gacct);
-  box.innerHTML = `<h3>${logo(agent)} <span class="ell" style="max-width:none;flex:1">${esc(x.title || "（无标题）")}</span>
+  box.innerHTML = `<h3>${logo()} <span class="ell" style="max-width:none;flex:1">${esc(x.title || "（无标题）")}</span>
       <button class="ghost" id="svRen" title="改名（只改本程序里的显示名）">${ic("pencil")}</button>
       <span class="menu" id="svMore"><button class="ghost" id="svMoreB">${ic("more")}</button><div class="list">
         <button data-v="arch">${ic("archive")} ${x.archived ? "取消归档" : "归档"}</button>
@@ -3477,27 +3400,22 @@ function ssAct(act, items){
   const lab = {archive: "归档", unarchive: "取消归档", delete: "删除"}[act];
   const html = `<div>${lab} ${items.length} 个会话：</div><ul style="margin:6px 0;padding-left:20px;font-size:calc(13.5px*var(--fk))">${names.map(n => `<li>${esc(n)}</li>`).join("")}${items.length > 8 ? `<li>…还有 ${items.length - 8} 个</li>` : ""}</ul>
     ${act === "delete" ? `<div class="miss">会把文件（和桌面端列表里那一条）挪进回收站 <code>~/.cc-sessionsync/trash</code>。不会直接删掉：先进回收站；导入完成对话框里可以撤回。</div>`
-      : `<div class="dim" style="font-size:calc(13.5px*var(--fk))">${act === "archive" ? "Claude：桌面端列表里标成已归档；Codex：挪进 archived_sessions（和 Codex 自己归档一样）。" : "恢复到正常列表。"}改之前先备份，可以撤回。</div>`}
+      : `<div class="dim" style="font-size:calc(13.5px*var(--fk))">${act === "archive" ? "桌面端列表里标成已归档。" : "恢复到正常列表。"}改之前先备份，可以撤回。</div>`}
     <div class="dim" style="font-size:calc(13px*var(--fk));margin-top:6px">桌面端开着的话会排队：等它完全退出后再改（否则它退出时会把改动盖回去）。</div>`;
   confirmDlg(lab + "会话", html, lab, async () => {
     const r = await api("/api/sessions/batch", {action: act, items});
     closeDlg();
-    const q = r.results.filter(x => x.deferred), done = r.results.filter(x => !x.deferred);
-    const n = done.reduce((s, x) => s + (x.done || 0), 0), errs = done.flatMap(x => x.errors || []);
-    if (q.length) { if (n) toast(`✅ ${lab}了 ${n} 个`); queuedAsk(q); } else if (errs.length) toast("⚠ " + errs[0], 6000); else toast(`✅ ${lab}了 ${n} 个（可以撤回）`);
+    const errs = r.errors || [];
+    if (!r.deferred && errs.length) toast("⚠ " + errs[0], 6000); else doneOrQueued(r, `${lab}了 ${r.done || 0} 个（可以撤回）`);
     SS.sel.clear(); R.sessions();
   }, act === "delete");
 }
 function ssRename(agent, id, x){
-  const can = agent === "codex" ? "写进 Codex 的会话名（session_index.jsonl 追加一条 + state 数据库），Codex 里也会显示新名字"
-    : (x.registered ? "写进 Claude 桌面端的会话列表标题，并在会话记录末尾追加一条 custom-title（Claude Code 自己的改名格式）" : "在会话记录末尾追加一条 custom-title（Claude Code 自己的改名格式）");
+  const can = (x.registered ? "写进 Claude 桌面端的会话列表标题，并在会话记录末尾追加一条 custom-title（Claude Code 自己的改名格式）" : "在会话记录末尾追加一条 custom-title（Claude Code 自己的改名格式）");
   openDlg("改名", `<input id="rnName" style="width:100%" value="${esc(x.title || "")}" placeholder="新名字（留空 = 恢复原名）">
-    <label class="chk" style="margin-top:12px;align-items:flex-start;flex-wrap:nowrap;gap:8px"><input type="checkbox" id="rnTool" style="margin-top:3px;flex:none"><span>也改 ${agent === "codex" ? "Codex" : "Claude"} 自己显示的名字<div class="dim" style="font-size:calc(13px*var(--fk))">${can}。改之前先备份，可以撤回；${agent === "codex" ? "Codex" : "Claude"} 桌面端开着会排队。不勾就只改本程序里的显示名，什么文件都不动。</div></span></label>`,
+    <label class="chk" style="margin-top:12px;align-items:flex-start;flex-wrap:nowrap;gap:8px"><input type="checkbox" id="rnTool" style="margin-top:3px;flex:none"><span>也改 Claude 自己显示的名字<div class="dim" style="font-size:calc(13px*var(--fk))">${can}。改之前先备份，可以撤回；Claude 桌面端开着会排队。不勾就只改本程序里的显示名，什么文件都不动。</div></span></label>`,
     `<button onclick="closeDlg()">取消</button><button class="primary" id="rnGo">保存</button>`);
   setTimeout(() => $("#rnName").select(), 30);
-  if (agent === "cursor") { $("#rnTool").disabled = true; $("#rnTool").closest("label").style.opacity = .5; $("#rnTool").closest("label").title = "Cursor 的数据库本程序不写：只改本程序里的显示名"; }
-  if (agent === "opencode" || agent === "zcode") { $("#rnTool").disabled = true; $("#rnTool").closest("label").style.opacity = .5; $("#rnTool").closest("label").title = APPN[agent] + " 的数据库本程序不写：只改本程序里的显示名"; }
-  if (agent === "dsh") { $("#rnTool").disabled = true; $("#rnTool").closest("label").style.opacity = .5; $("#rnTool").closest("label").title = "DeepSeek Harness 的会话文件本程序不改：只改本程序里的显示名"; }
   if (x.orphan) { $("#rnTool").disabled = true; $("#rnTool").closest("label").style.opacity = .5; $("#rnTool").closest("label").title = "对话文件不存在：只改本程序里的显示名"; }
   $("#rnName").onkeydown = e => { if (e.key === "Enter") $("#rnGo").click(); };
   $("#rnGo").onclick = async () => {
@@ -3509,17 +3427,16 @@ function ssRename(agent, id, x){
 // 0.4.8：桌面版用系统的选文件 / 选文件夹对话框，页面只拿路径（文件内容不经过页面）；浏览器里分块上传（原样字节，8 MB 一块）。
 // 预览只读开头，条数慢慢补；导入在后台一个一个做，有进度、能取消；子代理（子会话）跟着主会话走。
 const IM = {rows: [], sel: new Set(), job: null, busy: false, cnt: 0};
-const IM_APP = {claude: "Claude Code", codex: "Codex", dsh: "DeepSeek Harness", cursor: "Cursor", opencode: "OpenCode", zcode: "ZCode"};
-const IM_EXT = /\.(md|markdown|html?|jsonl|jsonl\.zstd)$/i;
+const IM_EXT = /\.(md|markdown|html?|jsonl)$/i;
 const imDesk = () => !!(window.pywebview && window.pywebview.api && window.pywebview.api.pick_import_files);
 async function imDlg(){
   if (IM.job) return imProgress();                                   // 还在导：回到进度
   IM.rows = []; IM.sel = new Set(); IM.cnt++;
   if (!SY.st) { try { SY.st = await api("/api/status"); } catch(e){} }
   const projs = (SS.d && SS.d.projects) || [];
-  openDlg("导入 .md / .html / .jsonl", `<div class="dim" style="font-size:calc(13.5px*var(--fk))">把导出的 .md / .html / .jsonl 导回来，变成新的 Claude Code 会话（新 id，不覆盖任何东西，可以撤回）。本程序导出的文件里带着原始记录，导回来一模一样；「导出原始 jsonl」得到的文件会自动认出是 Claude Code / Codex / DeepSeek Harness / Cursor / OpenCode / ZCode 的记录；别处来的 Markdown 按「## 你 / ## Claude」这样的标题尽量解析。不限大小，可以一次选很多个或整个文件夹；子代理（子会话）跟着主会话一起导。</div>
+  openDlg("导入 .md / .html / .jsonl", `<div class="dim" style="font-size:calc(13.5px*var(--fk))">把导出的 .md / .html / .jsonl 导回来，变成新的 Claude Code 会话（新 id，不覆盖任何东西，可以撤回）。本程序导出的文件里带着原始记录，导回来一模一样；「导出原始 jsonl」得到的文件、Claude Code 自己的会话记录也能直接导；别处来的 Markdown 按「## 你 / ## Claude」这样的标题尽量解析。不限大小，可以一次选很多个或整个文件夹；子代理（子会话）跟着主会话一起导。</div>
     <div class="bar" style="margin:10px 0 0"><button id="imPick">${ic("file")} 选文件…</button><button id="imFold">${ic("folder")} 导入文件夹…</button>
-      <input type="file" id="imF" multiple hidden accept=".md,.markdown,.html,.htm,.jsonl,.zstd"><input type="file" id="imD" hidden webkitdirectory>
+      <input type="file" id="imF" multiple hidden accept=".md,.markdown,.html,.htm,.jsonl"><input type="file" id="imD" hidden webkitdirectory>
       <span class="sp"></span><span class="dim" id="imSum" style="font-size:calc(13px*var(--fk))"></span></div>
     <div class="setrow"><div class="sl"><div><b>放进哪个项目</b><div class="sd">留空 = 用文件里记的工作目录（没有就放家目录）</div></div></div><input id="imCwd" list="imProj" placeholder="（用文件里记的）" style="width:300px"><datalist id="imProj">${projs.map(p => `<option value="${esc(p)}">`).join("")}</datalist></div>
     <div class="setrow" style="border:0"><div class="sl"><div><b>登记进 Claude 桌面端</b><div class="sd">登记进当前账号 ${acm((SY.st && SY.st.accounts && SY.st.accounts.desktop || {}).rid, (SY.st && SY.st.accounts && SY.st.accounts.desktop || {}).email_masked || "")} 的会话列表；桌面端开着会排队</div></div></div>${sw("imDesk", true)}</div>
@@ -3563,7 +3480,7 @@ async function imScan(q){
   if (r.grouped) toast(`${r.grouped} 个子代理（子会话）文件已归到主会话下面`);
   imRender(); imCount(IM.cnt);
 }
-const imTag = r => r.format === "jsonl" ? `<span class="tag ok">原始 jsonl · ${esc(IM_APP[r.agent] || r.agent)}</span>` : r.how === "lossless" ? '<span class="tag ok">无损（文件里带原始记录）</span>' : '<span class="tag warn">按标题解析（尽力而为）</span>';
+const imTag = r => r.format === "jsonl" ? `<span class="tag ok">原始 jsonl</span>` : r.how === "lossless" ? '<span class="tag ok">无损（文件里带原始记录）</span>' : '<span class="tag warn">按标题解析（尽力而为）</span>';
 const imMsgs = r => r.messages == null ? '<span class="dim">数…</span>' : r.messages + (r.approx ? "+" : "");
 function imRender(){
   const box = $("#imPv"); if (!box) return;
@@ -3578,7 +3495,7 @@ function imRender(){
         <td class="tl"><div class="ell" title="${esc(r.file)}">${esc(r.title || r.name)}</div><div class="dim ell" style="font-size:calc(12.5px*var(--fk))">${esc(r.name)}${r.warn ? ` · <span style="color:var(--warn)">${esc(r.warn)}</span>` : ""}</div></td>
         <td>${imTag(r)}${r.subs ? ` <span class="tag acc" title="${esc((r.children || []).map(c => (c.title || c.agentId || "") + (c.agentType ? " · " + c.agentType : "")).join("\n"))}">含 ${r.subs} 个子会话</span>` : ""}</td>
         <td class="n">${kb(r.size)}</td><td class="n" data-cnt="${i}">${imMsgs(r)}</td><td><button class="ghost" data-pv="${i}" title="看前几条">${ic("eye")}</button></td></tr>
-        <tr hidden data-pvr="${i}"><td></td><td colspan="5"><div class="pv" style="max-height:160px">${chatHtml((r.preview || []).slice(0, 6), r.agent)}</div><div class="dim" style="font-size:calc(13px*var(--fk))">放进 <code>${esc($("#imCwd").value.trim() || r.cwd || "家目录")}</code></div></td></tr>`).join("")}</table></div>`;
+        <tr hidden data-pvr="${i}"><td></td><td colspan="5"><div class="pv" style="max-height:160px">${chatHtml((r.preview || []).slice(0, 6))}</div><div class="dim" style="font-size:calc(13px*var(--fk))">放进 <code>${esc($("#imCwd").value.trim() || r.cwd || "家目录")}</code></div></td></tr>`).join("")}</table></div>`;
   $$("#imPv [data-i]").forEach(cb => cb.onchange = () => { const r = IM.rows[+cb.dataset.i]; cb.checked ? IM.sel.add(r.file) : IM.sel.delete(r.file); imRender(); });
   $$("#imPv [data-pv]").forEach(b => b.onclick = () => { const t = $(`#imPv [data-pvr="${b.dataset.pv}"]`); t.hidden = !t.hidden; });
   $("#imAll").onclick = () => { IM.rows.forEach(r => !r.error && IM.sel.add(r.file)); imRender(); };
@@ -3591,7 +3508,7 @@ async function imCount(gen){
   for (const r of IM.rows) {
     if (gen !== IM.cnt || IM.job) return;
     if (r.error || r.messages != null || !r.format) continue;
-    try { const c = await api("/api/import/count", {file: r.file, agent: r.agent}); r.messages = c.messages; if (c.title) { r.title = c.title; const t = $(`#imPv [data-i="${IM.rows.indexOf(r)}"]`); if (t) t.closest("tr").querySelector(".tl .ell").textContent = c.title; } }
+    try { const c = await api("/api/import/count", {file: r.file}); r.messages = c.messages; if (c.title) { r.title = c.title; const t = $(`#imPv [data-i="${IM.rows.indexOf(r)}"]`); if (t) t.closest("tr").querySelector(".tl .ell").textContent = c.title; } }
     catch(e){ r.messages = "?"; }
     const cell = $(`#imPv [data-cnt="${IM.rows.indexOf(r)}"]`); if (cell) cell.innerHTML = imMsgs(r);
   }
@@ -3599,7 +3516,7 @@ async function imCount(gen){
 async function imStart(){
   const pick = IM.rows.filter(r => !r.error && IM.sel.has(r.file));
   if (!pick.length) return;
-  const slim = pick.map(r => ({file: r.file, agent: r.agent, sid: r.sid, cwd: r.cwd, title: r.title, type: r.type, attach: r.attach}));
+  const slim = pick.map(r => ({file: r.file, sid: r.sid, cwd: r.cwd, title: r.title, type: r.type, attach: r.attach}));
   try { const j = await api("/api/import/start", {files: pick.map(r => r.file), rows: slim, cwd: $("#imCwd").value.trim(), desktop: $("#imDesk").checked});
     IM.job = j.job; IM.cnt++; imProgress(); imPoll(); }
   catch(e){ toast("❌ " + e.message, 6000); }
@@ -3641,7 +3558,7 @@ function madeDlg(title, r){
     ${(r.errors || []).length ? `<div class="miss">${r.errors.length} 个没成：${esc(r.errors[0])}</div>` : ""}`,
     `<button id="mdUndo" class="ghost">${ic("undo")} 撤回</button><span style="flex:1"></span><button onclick="closeDlg()">关闭</button><button class="primary" id="mdGo">${ic("list")} 去会话列表看</button>`);
   $$("#dlgBody [data-cp]").forEach(b => b.onclick = () => copyText(b.dataset.cp));
-  if ($("#mdCr")) $("#mdCr").onclick = () => crAsk({kind: "claude", jobs: [dj.job], verb: "登记"});
+  if ($("#mdCr")) $("#mdCr").onclick = () => crAsk({jobs: [dj.job], verb: "登记"});
   $$("#dlgBody [data-open]").forEach(b => b.onclick = async () => { try { const o = await api("/api/sessions/open", {agent: "claude", id: b.dataset.open}); toast(o.ok === false ? "❌ " + o.error : "✅ 已在新终端里打开"); } catch(e){ toast("❌ " + e.message, 5000); } });
   $("#mdGo").onclick = () => { closeDlg(); SS.cur = made[0] ? {agent: "claude", id: made[0].id} : null; go("sessions"); };
   $("#mdUndo").onclick = () => confirmDlg("撤回", "把刚才新建的会话挪进回收站（不直接删），桌面端列表里登记的那一条也撤掉。", "撤回", async () => {
@@ -3663,7 +3580,6 @@ R.settings = async () => {
       ${setRow("globe", "界面语言 · Language", `缺省跟随系统（现在系统是${s.lang_system === "en" ? "英文" : "中文"}）。切换后界面马上重新载入；你的会话内容不会被翻译`, `<span class="seg" id="stLang" translate="no">${[["auto", s.lang_now === "en" ? "System" : "跟随系统"], ["zh", "中文"], ["en", "English"]].map(([v, t]) => `<button data-v="${v}" class="${(s.lang || "auto") === v ? "on" : ""}">${t}</button>`).join("")}</span>`)}
       ${setRow("contrast", "主题", "跟随系统，或固定浅色 / 深色", `<span class="seg" id="stTheme">${[["system","跟随系统"],["light","浅色"],["dark","深色"]].map(([v,t]) => `<button data-v="${v}" class="${th===v?"on":""}">${t}</button>`).join("")}</span>`)}
       ${setRow("type", "字号", "整个界面的文字大小（缺省「标准」）", `<span class="seg" id="stFont">${FKS.map(([v, t]) => `<button data-v="${v}" class="${Math.abs(+v - fontK()) < 0.005 ? "on" : ""}">${t}</button>`).join("")}</span>`)}
-      ${setRow("bubble", "对话气泡样式", "缺省「跟随应用」：Codex 的会话是绿色气泡、Claude 是米色气泡、Cursor / DeepSeek Harness / OpenCode / ZCode / Antigravity 各照自己的样子（浅色 / 深色都有）。「统一样式」= 都用 Claude 那种", rdStyleCtl())}
       ${setRow("width", "对话文本宽度", "看会话时正文和气泡最宽多少（跟着字号放大）。会话页标题栏的 <b>T</b> 按钮里也能随手改", rdWidthCtl())}
       ${setRow("zoom", "界面缩放", "整体放大 / 缩小（80%–200%）。快捷键 <kbd>Ctrl</kbd>+<kbd>=</kbd> 放大、<kbd>Ctrl</kbd>+<kbd>-</kbd> 缩小、<kbd>Ctrl</kbd>+<kbd>0</kbd> 还原，也可以按住 Ctrl 滚滚轮。会记住；Windows 的显示缩放（125% / 150%）另外照常生效",
         `<span class="zoomc"><button class="ghost" id="stZm" title="缩小">−</button><b id="stZoomV">${Math.round(zoomK() * 100)}%</b><button class="ghost" id="stZp" title="放大">+</button><button class="ghost" id="stZ0">还原</button></span>`)}
@@ -3684,7 +3600,7 @@ R.settings = async () => {
       ${setRow("trash", "自动清理旧的配置备份", `缺省关。<code>backups</code> 里是改配置文件前留的备份（不是会话备份）。打开后每天清一次：删比 N 天旧的；总共超过 M MB 时从最旧的删（0 = 不按这个）。<b>每个文件最新的一份永远留着</b>。先看会删什么：「数据」→「清理…」`,
         `<span class="numu"><input type="number" id="stBcD" min="0" value="${esc(s.backup_clean_days ?? 90)}" ${s.backup_clean_auto ? "" : "disabled"}> 天<input type="number" id="stBcM" min="0" value="${esc(s.backup_clean_mb ?? 0)}" ${s.backup_clean_auto ? "" : "disabled"}> MB</span>${sw("stBc", s.backup_clean_auto)}`)}</div></details>
     <div class="card"><h3>数据</h3><div class="kv"><div>本程序数据</div><div><code>${esc(st.home)}</code> <button class="ghost" id="stRev" style="padding:1px 6px">${ic("folder")}</button></div>
-      <div>Claude Code</div><div><code>${esc(st.claude_home)}</code></div><div>Codex</div><div><code>${esc(st.codex_home)}</code></div>
+      <div>Claude Code</div><div><code>${esc(st.claude_home)}</code></div>
       <div>配置备份</div><div><span id="stBcInfo" class="dim">…</span> <button class="ghost" id="stBcGo" style="padding:1px 8px">${ic("trash")} 清理…</button></div></div>
       <div class="dim" style="font-size:calc(13px*var(--fk));margin-top:6px">目录认错了：到「诊断」里手动指定。</div></div>`;
   $$("#stTheme button").forEach(b => b.onclick = () => { applyTheme(b.dataset.v); $$("#stTheme button").forEach(x => x.classList.toggle("on", x === b)); });
@@ -3713,7 +3629,7 @@ async function bcOpen(s){
   const d0 = s && s.backup_clean_days ? s.backup_clean_days : 90, m0 = s && s.backup_clean_mb ? s.backup_clean_mb : 0;
   $("#dlg").classList.add("wide");
   openDlg("清理配置备份", `<div class="bcd">
-    <div class="dim">这里是改 Codex / Claude Code 配置文件之前留的备份，<b>不是会话备份</b>（会话备份在 sessions.sqlite，不受影响）。</div>
+    <div class="dim">这里是以前改配置文件之前留的备份，<b>不是会话备份</b>（会话备份在 sessions.sqlite，不受影响）。</div>
     <div class="kv" style="margin:8px 0"><div>位置</div><div><code>${esc(st.dir)}</code> <button class="ghost" id="bcRev" style="padding:1px 6px">${ic("folder")}</button></div><div>现在</div><div>${st.count} 份，${kb(st.total)}</div></div>
     <div class="bcrule">删掉比 <input type="number" id="bcD" min="0" value="${esc(d0)}"> 天旧的；总共超过 <input type="number" id="bcM" min="0" value="${esc(m0)}"> MB 时从最旧的删 <span class="dim">（0 = 不按这个删；每个文件最新的一份不删）</span></div>
     <div id="bcPv"><div class="empty">算一下…</div></div></div>`,
@@ -3756,7 +3672,7 @@ R.about = async () => {
   const L = (u, t, i) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-ext="${esc(u)}">${ic(i || "external")}${esc(t || u)}</a>`;
   pg.innerHTML = `<div class="ab">
     <div class="abhd"><img src="/icon.png" alt=""><div><h2>${esc(a.product)}</h2><div class="ver" translate="no">v${esc(a.version)}</div>
-      <div class="dim" style="font-size:calc(13.5px*var(--fk))">Claude Code / Codex 的会话管家：账号同步、会话导入导出、用量统计</div></div></div>
+      <div class="dim" style="font-size:calc(13.5px*var(--fk))">Claude Code 的会话管家：账号同步、会话管理、用量统计</div></div></div>
     <div class="card"><div class="abgrid">
       <span>版本</span><span translate="no">${esc(a.version)}${a.frozen ? "" : " (Python " + esc(a.python) + ")"}</span>
       <span>作者</span><span>${L(a.author_url, a.author, "user")}</span>
@@ -3782,31 +3698,30 @@ R.diag = async () => {
   try { [d, sc] = await Promise.all([api("/api/diag"), api("/api/selfcheck")]); if (sc.never) sc = await api("/api/selfcheck", {}); }
   catch(e){ pg.innerHTML = `<div class="miss">${esc(e.message)}</div>`; return; }
   diagCnt(sc);
-  const rep = d.report, ag = (k, name) => { const a = rep[k] || {};
-    return `<div class="dgag"><h4>${logo(k)} ${name} <span class="dgst${a.available ? "" : " none"}">${a.running ? "在运行" : a.available ? ({recent: "最近在用", idle: "装了"}[a.state] || "找到了") : "没找到"}</span></h4>
+  const a = d.report.claude || {};
+  const agHtml = `<div class="dgag"><h4>${logo()} Claude <span class="dgst${a.available ? "" : " none"}">${a.running ? "在运行" : a.available ? ({recent: "最近在用", idle: "装了"}[a.state] || "找到了") : "没找到"}</span></h4>
       <div class="why">${esc(a.why || "")}</div>
       ${a.kinds && a.kinds.length ? `<div class="dgls">认出来的形态：${esc(a.kinds.join("、"))}</div>` : ""}
       <div class="dgls">${(a.dirs || []).map(x => `<div>${x.exists ? "✓" : "✗"} ${esc(x.label)}：${esc(x.path)}${x.recent ? " · 最近写入 " + when(x.recent) : ""}</div>`).join("")}</div>
-      ${(a.notes || []).length ? `<div class="dgls">${a.notes.map(n => `<div>· ${esc(n)}</div>`).join("")}</div>` : ""}</div>`; };
+      ${(a.notes || []).length ? `<div class="dgls">${a.notes.map(n => `<div>· ${esc(n)}</div>`).join("")}</div>` : ""}</div>`;
   const acc = d.accounts || {}, w = d.watch || {};
   const accRow = (lab, v, how, rid) => `<tr><td>${lab}</td><td>${rid && v ? acm(rid, v) + " " + eyeB() : esc(v || "—")}</td><td class="dim">${esc(how || "")}</td></tr>`;
   const dirRow = (lab, which, cur) => `<div class="dgrow"><b style="width:120px">${lab}</b><input data-dir="${which}" value="${esc(cur)}"><button data-pick="${which}">选择…</button><button data-save="${which}">保存</button><button class="ghost" data-clr="${which}" title="恢复自动检测">自动</button></div>`;
-  pg.innerHTML = `<h2>${ic("activity")}诊断</h2><p class="sub">本程序怎么找到 Claude / Codex、用的哪些目录、当前是哪个账号。报告里只有打码后的账号，没有 token / key，可以直接贴给别人看。</p>
+  pg.innerHTML = `<h2>${ic("activity")}诊断</h2><p class="sub">本程序怎么找到 Claude、用的哪些目录、当前是哪个账号。报告里只有打码后的账号，没有 token / key，可以直接贴给别人看。</p>
     <div class="grid2"><div class="card"><h3>${ic("ok")}自检<span class="sp"></span><button id="dgSc">${ic("refresh")} 重新自检</button><button class="ghost" id="dgScCp" title="复制自检结果">${ic("copy")}</button></h3><div id="dgScBox">${scHtml(sc)}</div></div>
       <div><div class="card"><h3>${ic("users")}账号（打码）<span class="sp"></span>${eyeB()}</h3><table class="t">
         ${accRow("Claude 桌面端", (acc.desktop || {}).email_masked || short((acc.desktop || {}).accountUuid), (acc.desktop || {}).via && "认自 " + acc.desktop.via, (acc.desktop || {}).rid)}
-        ${accRow("Claude Code 命令行", (acc.cli || {}).email_masked || short((acc.cli || {}).accountUuid), (acc.cli || {}).via && "认自 " + acc.cli.via, (acc.cli || {}).rid)}
-        ${accRow("Codex", (w.codex || {}).label, "auth.json + config.toml", (w.codex || {}).rid)}</table>
+        ${accRow("Claude Code 命令行", (acc.cli || {}).email_masked || short((acc.cli || {}).accountUuid), (acc.cli || {}).via && "认自 " + acc.cli.via, (acc.cli || {}).rid)}</table>
         <div class="dim" style="font-size:calc(13px*var(--fk));margin-top:6px">账号切换检测：${w.error ? esc(w.error) : "后台轮询（有候选时约 1.5 秒，平时约 10 秒）；看 .claude.json / 桌面端 Local Storage / 凭据文件指纹（不读密文）"}${(() => { const det = w.detect || {}, pend = w.pending || {}; const bits = [];
           for (const [k, v] of Object.entries(pend)) bits.push(`${k}:已检测到 ${v.label || ""}（${v.phase || v.reason || "pending"}）`);
           for (const [k, v] of Object.entries(det)) if (v && v.reason && v.reason !== "stable") bits.push(`${k}:${v.reason}`);
           return bits.length ? "；" + esc(bits.join(" · ")) : ((w.last || []).length ? "；最近一次：" + esc(w.last[0].text || "") : "");
         })()}</div></div>
-      <div class="card">${ag("claude", "Claude")}${ag("codex", "Codex")}</div></div></div>
+      <div class="card">${agHtml}</div></div></div>
     <div class="card"><h3>${ic("folder")}数据目录</h3>
-      ${dirRow("Claude Code", "claude_dir", d.claude_home || "")}${dirRow("Codex", "codex_dir", d.codex_home || "")}${dirRow("Claude 桌面端", "claude_app_dir", (d.app_dirs || {}).override || "")}${dirRow("DeepSeek Harness", "dsh_home", d.dsh_home || "")}${dirRow("Cursor（User）", "cursor_user_dir", d.cursor_user_dir || "")}${dirRow("Cursor（~/.cursor）", "cursor_home", d.cursor_home || "")}${dirRow("OpenCode", "opencode_dir", d.opencode_dir || "")}${dirRow("ZCode", "zcode_dir", d.zcode_dir || "")}
+      ${dirRow("Claude Code", "claude_dir", d.claude_home || "")}${dirRow("Claude 桌面端", "claude_app_dir", (d.app_dirs || {}).override || "")}
       <div class="dgls" style="margin-top:8px">${(d.app_dirs.parts || []).map(p => `<div>桌面端${esc(p.name)}：${esc(p.path)}（${esc(p.why)}）</div>`).join("")}</div>
-      <div class="dim" style="font-size:calc(13px*var(--fk))">留空 / 点「自动」= 自动检测。改 Claude Code / Codex 目录要重启本程序才全面生效；环境变量 CLAUDE_CONFIG_DIR / CODEX_HOME / DSH_HOME / CURSOR_USER_DIR / CURSOR_CONFIG_DIR 优先。</div></div>
+      <div class="dim" style="font-size:calc(13px*var(--fk))">留空 / 点「自动」= 自动检测。改 Claude Code 目录要重启本程序才全面生效；环境变量 CLAUDE_CONFIG_DIR 优先。</div></div>
     <div class="card" id="dgFmt"><h3>${ic("activity")}存储格式自检<span class="sp"></span><button id="dgFmtRe">${ic("refresh")} 重新检查</button></h3><div id="dgFmtBox"><div class="empty">检查中…</div></div></div>
     ${apiCard(d.api)}
     <div class="card"><h3>${ic("text")}诊断报告<span class="sp"></span><button class="primary" id="dgCp">${ic("copy")} 复制报告</button></h3><pre class="rep" id="dgRep">${esc(d.text + "\n\n" + (sc && !sc.never ? sc.text : ""))}</pre></div>`;
@@ -3822,7 +3737,7 @@ R.diag = async () => {
   $$("[data-save]").forEach(b => b.onclick = () => saveDir(b.dataset.save, $(`[data-dir="${b.dataset.save}"]`).value.trim()));
   $$("[data-clr]").forEach(b => b.onclick = () => saveDir(b.dataset.clr, ""));
 };
-// 存储格式自检（0.3.8）：每个应用的格式 / 版本认不认识、几个会话读不出来
+// 存储格式自检（0.3.8）：会话记录的格式认不认识、几个会话读不出来
 const FMT_T = {ok: ["ok", "认识"], warn: ["warn", "有新东西"], fail: ["bad", "读不全"], absent: ["", "没找到"]};
 async function fmtLoad(force){
   const box = $("#dgFmtBox"); if (!box) return;
@@ -3832,10 +3747,10 @@ async function fmtLoad(force){
   if (!$("#dgFmtBox")) return;
   $("#dgFmtRe").disabled = false;
   $("#dgFmtBox").innerHTML = `<table class="t fmtt"><tr><th>应用</th><th>状态</th><th>格式</th><th class="n nw">读得出</th><th class="n nw">读不出</th><th>说明</th></tr>
-    ${r.items.map(x => `<tr class="${x.status === "absent" ? "dim" : ""}"><td class="nw">${logo(x.agent)} ${esc(x.name)}</td><td><span class="tag ${FMT_T[x.status][0]}">${FMT_T[x.status][1]}</span></td>
+    ${r.items.map(x => `<tr class="${x.status === "absent" ? "dim" : ""}"><td class="nw">${logo()} ${esc(x.name)}</td><td><span class="tag ${FMT_T[x.status][0]}">${FMT_T[x.status][1]}</span></td>
       <td>${esc(x.format || "—")}</td><td class="n">${x.read ?? "—"}</td><td class="n">${x.unread ? `<b style="color:var(--bad)">${x.unread}</b>` : x.status === "absent" ? "—" : 0}</td>
       <td>${x.issues.map(i => `<div>${esc(i)}</div>`).join("")}${x.fix ? `<div class="dim">建议：${esc(x.fix)}</div>` : ""}</td></tr>`).join("")}</table>
-    <div class="dim" style="font-size:calc(13px*var(--fk));margin-top:6px">只读：只看表名 / 列名 / 记录类型 / 格式版本和条数，不读账号 / 凭据。应用升级改了存储格式时，这里会说清楚哪儿变了，
+    <div class="dim" style="font-size:calc(13px*var(--fk));margin-top:6px">只读：只看记录类型、字段和条数，不读账号 / 凭据。Claude Code 升级后改了存储格式时，这里会说清楚哪儿变了，
       而不是在会话列表里悄悄少几个。${r.ms} ms · ${when(r.time)}</div>`;
   if (force) { ST.fmt = null; try { const f = await api("/api/formats/banner"); ST.fmt = f.banner || null; } catch(e){} renderBans(); }
 }
@@ -3855,7 +3770,7 @@ function diagCnt(sc){ const n = sc && !sc.never ? (sc.counts.fail || 0) : 0, e =
 async function scOpen(run){
   openDlg("✅ 自检", '<div class="empty">自检中…</div>', `<button onclick="closeDlg()">关闭</button><button id="scCp">${ic("copy")} 复制</button><button class="primary" id="scRe">${ic("refresh")} 重新自检</button>`);
   let r;
-  const show = () => { $("#dlgBody").innerHTML = `<div class="dim" style="font-size:calc(13.5px*var(--fk));margin-bottom:6px">程序文件、数据目录写权限、凭据管理器、Claude / Codex、数据目录、更新地址。第一次启动会自动跑一次。</div>${scHtml(r)}`; diagCnt(r); };
+  const show = () => { $("#dlgBody").innerHTML = `<div class="dim" style="font-size:calc(13.5px*var(--fk));margin-bottom:6px">程序文件、数据目录写权限、凭据管理器、Claude、数据目录、更新地址。第一次启动会自动跑一次。</div>${scHtml(r)}`; diagCnt(r); };
   try { r = run ? await api("/api/selfcheck", {}) : await api("/api/selfcheck"); if (r.never) r = await api("/api/selfcheck", {}); show(); } catch(e){ $("#dlgBody").innerHTML = `<div class="miss">${esc(e.message)}</div>`; }
   $("#scRe").onclick = async () => { $("#dlgBody").innerHTML = '<div class="empty">自检中…</div>'; try { r = await api("/api/selfcheck", {}); show(); } catch(e){ toast("❌ " + e.message); } };
   $("#scCp").onclick = () => r && copyText(r.text || "");

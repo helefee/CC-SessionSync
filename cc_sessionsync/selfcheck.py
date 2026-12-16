@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""自检：装得全不全、数据目录能不能写、凭据管理器能不能用、Claude / Codex 找不找得到、它们的数据目录读不读得了、
+"""自检：装得全不全、数据目录能不能写、凭据管理器能不能用、Claude 找不找得到、它的数据目录读不读得了、
 更新地址通不通。每项 pass / warn / fail，带建议。第一次启动自动跑一次（结果有失败项时发一条通知），设置 / 诊断里随时再跑。
 
 只读检查为主；会写的只有两处，都是本程序自己的地方，用完就删：
@@ -69,22 +69,20 @@ def check_agents(r: dict | None = None) -> list[dict]:
     from . import detect, launch
     r = r or detect.report()
     out = []
-    for a, exe in (("claude", launch.claude_exe), ("codex", launch.codex_exe)):
-        x = r[a]
-        try:
-            e = exe()
-        except Exception:
-            e = None
-        lab = detect.LABEL[a]
-        if x["available"]:
-            out.append(_item(f"{a}-found", f"找到 {lab}", "pass",
-                             "、".join(detect.KIND_LABEL.get(k, k) for k in x.get("kinds") or []) or x.get("why") or "数据目录在",
-                             ""))
-        else:
-            out.append(_item(f"{a}-found", f"找到 {lab}", "warn", x.get("why") or "没检测到",
-                             "没装就不用管；装在别处的话到「诊断」里手动指定数据目录"))
-        out.append(_item(f"{a}-cli", f"{lab} 命令行", "pass" if e else "warn", e or "找不到命令行版（「在终端里继续」用不了）",
-                         "" if e else f"装命令行版，或设环境变量 {'CLAUDE' if a == 'claude' else 'CODEX'}_CLI_PATH"))
+    x, lab = r["claude"], detect.LABEL
+    try:
+        e = launch.claude_exe()
+    except Exception:
+        e = None
+    if x["available"]:
+        out.append(_item("claude-found", f"找到 {lab}", "pass",
+                         "、".join(detect.KIND_LABEL.get(k, k) for k in x.get("kinds") or []) or x.get("why") or "数据目录在",
+                         ""))
+    else:
+        out.append(_item("claude-found", f"找到 {lab}", "warn", x.get("why") or "没检测到",
+                         "没装就不用管；装在别处的话到「诊断」里手动指定数据目录"))
+    out.append(_item("claude-cli", f"{lab} 命令行", "pass" if e else "warn", e or "找不到命令行版（「在终端里继续」用不了）",
+                     "" if e else "装命令行版，或设环境变量 CLAUDE_CLI_PATH"))
     return out
 
 
@@ -92,8 +90,7 @@ def check_dirs() -> list[dict]:
     from . import claude_sync
     out = []
     for i, name, p, need in (("claude-projects", "Claude Code 会话目录可读", paths.CLAUDE_HOME / "projects", False),
-                             ("claude-desktop", "Claude 桌面端会话登记可读", claude_sync.sessions_root(), False),
-                             ("codex-sessions", "Codex 会话目录可读", paths.CODEX_HOME / "sessions", False)):
+                             ("claude-desktop", "Claude 桌面端会话登记可读", claude_sync.sessions_root(), False)):
         if not p.exists():
             out.append(_item(i, name, "warn", f"{p} 不在", "没用过这个工具就不用管；位置不对到「诊断」里手动指定"))
             continue
@@ -182,7 +179,7 @@ def check_legacy() -> list[dict]:
     except Exception:
         pass
     if left and r.get("codex_pending"):
-        return [_item("legacy", "供应商功能残留", "warn", "Codex 桌面端开着，恢复 Codex 配置排在队里：" + "；".join(left), "完全退出 Codex 桌面端（托盘里也退），或在顶上点「关闭 Codex 并执行」")]
+        return [_item("legacy", "供应商功能残留", "warn", "Codex 桌面端开着，还没恢复它的配置：" + "；".join(left), "完全退出 Codex 桌面端（托盘里也退），之后会自动恢复")]
     if left:
         return [_item("legacy", "供应商功能残留", "fail", "；".join(left), "重启 CC Session Sync 会再收拾一遍；还在就手动删掉这几项")]
     if r.get("errors"):
@@ -205,9 +202,9 @@ def run(net: bool = True) -> dict:
     try:
         items += check_agents()
     except Exception as e:
-        items.append(_item("agents", "找 Claude / Codex", "warn", f"{type(e).__name__}: {e}"))
+        items.append(_item("agents", "找 Claude", "warn", f"{type(e).__name__}: {e}"))
     items += check_dirs()
-    try:                                   # 0.3.8：六个应用的存储格式认不认识
+    try:                                   # 0.3.8：会话记录的格式认不认识
         from . import formats
         items += formats.selfcheck_items()
     except Exception as e:

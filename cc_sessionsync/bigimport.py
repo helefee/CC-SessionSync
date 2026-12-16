@@ -38,8 +38,6 @@ class Cancelled(Exception):
 
 def kind(name: str) -> str | None:
     n = name.lower()
-    if n.endswith(".jsonl.zstd"):
-        return "zstd"
     if n.endswith(".jsonl"):
         return "jsonl"
     if n.endswith((".md", ".markdown")):
@@ -76,7 +74,7 @@ def _first_user(es: list[dict]) -> str | None:
 
 
 def _scan_one(path: str) -> dict:
-    """一个文件的预览行：不整份读（.md / .html / .zstd 和小的非 Claude jsonl 除外）。"""
+    """一个文件的预览行：不整份读（.md / .html 和小的 jsonl 除外）。"""
     from . import exports as EX
     p = Path(path)
     row = {"file": str(p), "name": p.name}
@@ -92,21 +90,12 @@ def _scan_one(path: str) -> dict:
             row["warn"] = "文件很大（超过 4 GB），导入要好一会儿"
         if k == "jsonl" and size > WHOLE_MAX:
             head = _head(p)
-            agent = EX.sniff_jsonl(head)
-            if agent not in ("claude", "codex"):          # 镜像 / dsh：整份格式，只能整份读
-                r = EX.parse_file(str(p))
-                r.pop("raw", None)
-                return dict(row, **{**r, "size": size})
-            es = S.parse_bytes(agent, head)
+            EX.check_jsonl(head)
+            es = S.parse_bytes(head)
             if not any(e["role"] in ("user", "assistant") for e in es):
-                raise ValueError(f"看着像 {EX.APP_NAME[agent]} 的记录，但开头一条对话消息都没有")
-            cwd = None
-            for o in EX._objs(head, HEAD_LINES):
-                if isinstance(o, dict):
-                    cwd = o.get("cwd") or ((o.get("payload") or {}).get("cwd") if o.get("type") == "session_meta" else None)
-                    if cwd:
-                        break
-            return dict(row, how="lossless", agent=agent, format="jsonl", title=_first_user(es) or p.name.split(".")[0], cwd=cwd,
+                raise ValueError("看着像 Claude Code 的记录，但开头一条对话消息都没有")
+            cwd = next((o["cwd"] for o in EX._objs(head, HEAD_LINES) if isinstance(o, dict) and o.get("cwd")), None)
+            return dict(row, how="lossless", agent=EX.AGENT, format="jsonl", title=_first_user(es) or p.name.split(".")[0], cwd=cwd,
                         messages=None, preview=[dict(e, text=e["text"][:600]) for e in es[:12]])
         r = EX.parse_file(str(p))
         r.pop("raw", None)
@@ -120,28 +109,15 @@ def _scan_one(path: str) -> dict:
 def _relation(p: Path, row: dict) -> dict:
     """类型（main / subagent）、主会话号、带了几个子会话。"""
     from . import bundle
-    agent, k = row.get("agent"), kind(p.name)
-    kids = row.pop("kids", None)
-    if k in ("md", "html"):
+    row.pop("kids", None)
+    if kind(p.name) in ("md", "html"):
         row.update(type="main", subs=row.get("subs") or 0)
         return row
-    if k != "jsonl" or agent not in ("claude", "codex"):
-        row.update(type="main", subs=0)
-        return row
-    sid, parent, aid = None, None, None
-    if agent == "claude":
-        o = bundle._first_obj(p)
-        sid = o.get("sessionId")
-        if o.get("isSidechain") and o.get("agentId"):
-            parent, aid = sid, o["agentId"]
-    else:
-        m = bundle.codex_head(p)
-        sid = m.get("id")
-        parent = bundle._parent_of_codex(m)
-        aid = sid
-    if parent:
-        return dict(row, type="subagent", parent=parent, agentId=aid, subs=0)
-    f = bundle.find(p, agent, sid)
+    o = bundle._first_obj(p)
+    sid = o.get("sessionId")
+    if o.get("isSidechain") and o.get("agentId"):
+        return dict(row, type="subagent", parent=sid, agentId=o["agentId"], subs=0)
+    f = bundle.find(p, sid)
     return dict(row, type="main", sid=sid, subs=len(f["children"]), children=f["children"][:200], sidecar=f["where"])
 
 
@@ -207,9 +183,8 @@ def scan(paths: list[str] | None = None, folder: str | None = None, recursive: b
             "grouped": len(raw) - len(rows)}
 
 
-def count(path: str, agent: str = "claude") -> dict:
-    """流式数一遍：消息条数（不算工具）、标题（Claude：最后一个自定义标题 / 摘要）、工作目录。内存只用一小块。"""
-    parse = S.parse_claude if agent == "claude" else S.parse_codex
+def count(path: str) -> dict:
+    """流式数一遍：消息条数（不算工具）、标题（最后一个自定义标题 / 摘要）、工作目录。内存只用一小块。"""
     n, title, cwd, first = 0, None, None, None
     with open(path, "rb") as fh:
         for ln in fh:
@@ -221,16 +196,13 @@ def count(path: str, agent: str = "claude") -> dict:
                 continue
             if not isinstance(d, dict):
                 continue
-            if agent == "claude":
-                cwd = cwd or d.get("cwd")
-                t = d.get("type")
-                if t == "custom-title" and d.get("customTitle"):
-                    title = d["customTitle"]
-                elif t == "summary" and d.get("summary") and not title:
-                    title = d["summary"]
-            elif d.get("type") == "session_meta":
-                cwd = cwd or (d.get("payload") or {}).get("cwd")
-            for e in parse(d):
+            cwd = cwd or d.get("cwd")
+            t = d.get("type")
+            if t == "custom-title" and d.get("customTitle"):
+                title = d["customTitle"]
+            elif t == "summary" and d.get("summary") and not title:
+                title = d["summary"]
+            for e in S.parse_claude(d):
                 if e["role"] != "tool":
                     n += 1
                     if first is None and e["role"] == "user":
@@ -303,9 +275,9 @@ def _copy_claude(src: Path, dst: Path, new_sid: str, title_fn, tick, stop) -> di
     return {"title": title, "cwd": cwd, "old": old}
 
 
-def _kids_for(p: Path, row: dict, agent: str, old_sid: str | None) -> list:
+def _kids_for(p: Path, row: dict, old_sid: str | None) -> list:
     from . import bundle
-    kids = list(bundle.find(p, agent, old_sid)["kids"]) if old_sid or kind(p.name) == "jsonl" else []
+    kids = list(bundle.find(p, old_sid)["kids"]) if old_sid or kind(p.name) == "jsonl" else []
     have = {r for _, r in kids}
     for f in row.get("attach") or []:                          # 同一批里单独选上的子会话文件
         rel = "subagents/" + Path(f).name
@@ -320,27 +292,26 @@ def _kids_for(p: Path, row: dict, agent: str, old_sid: str | None) -> list:
 
 def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path, desktop: bool, tick=lambda n: None, stop=lambda: False) -> dict:
     """导入一个文件成新的 Claude Code 会话（记进 led），连同它的子会话。标题保持原样（0.4.8 起不加「（导入）」）。
-    Claude Code 的 jsonl 走流式复制；其它的整份读（一次一个）。"""
-    from . import exports as EX, timeline, codex_import as CI, bundle
+    jsonl 走流式复制；.md / .html 整份读（一次一个）。"""
+    from . import exports as EX, timeline as TL, bundle
     p = Path(path)
     k = kind(p.name)
     row = row or {}
-    agent = row.get("agent")
-    if k == "jsonl" and not agent:
-        agent = EX.sniff_jsonl(_head(p))
+    if k == "jsonl":
+        EX.check_jsonl(_head(p))
     if row.get("type") == "subagent":
         raise ValueError(ORPHAN)
     sid = str(uuid.uuid4())
-    if k == "jsonl" and agent == "claude":
-        c = CI.norm_cwd(cwd or row.get("cwd")) or None
+    if k == "jsonl":
+        c = TL.norm_cwd(cwd or row.get("cwd")) or None
         if not c:                                              # 开头没记工作目录：先流式找一个
-            c = CI.norm_cwd(count(str(p))["cwd"]) or None
+            c = TL.norm_cwd(count(str(p))["cwd"]) or None
         c = c or str(Path.home())
-        f = S.claude_home() / "projects" / CI.project_slug(c) / f"{sid}.jsonl"
+        f = S.claude_home() / "projects" / TL.project_slug(c) / f"{sid}.jsonl"
         led["steps"].append({"t": "created", "path": str(f)})   # 先记账：写到一半断电也能撤
         r = _copy_claude(p, f, sid, lambda t: t or row.get("title") or p.name.split(".")[0], tick, stop)
         old = r.get("old") or row.get("sid")
-        subs = bundle.write_claude_kids(_kids_for(p, row, "claude", old), old, sid, f.parent / sid, led, "claude", stop)
+        subs = bundle.write_claude_kids(_kids_for(p, row, old), old, sid, f.parent / sid, led, stop)
         if f.stat().st_size <= STORE_MAX:
             try:
                 with S._db_lock:
@@ -350,7 +321,7 @@ def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path
                     db.close()
             except Exception:
                 pass
-        res = {"id": sid, "file": str(f), "cwd": c, "title": r["title"], "resume": CI.resume_cmd(c, sid)}
+        res = {"id": sid, "file": str(f), "cwd": c, "title": r["title"], "resume": TL.resume_cmd(c, sid)}
         if desktop:
             led.setdefault("regs", []).append({"sid": sid, "cwd": c, "title": r["title"], "mtime": time.time()})
             res["desktop"] = "pending"
@@ -359,19 +330,10 @@ def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path
         raise Cancelled()
     r = EX.parse_file(str(p))
     tick(p.stat().st_size // 2)
-    res = timeline.write_claude_session(r["agent"], r["raw"], r["title"], cwd or r.get("cwd"), led, od, desktop)
-    subs = 0
-    if r["agent"] in ("claude", "codex"):
-        kids = r.get("kids") or []
-        if not kids and k == "jsonl":
-            old = row.get("sid") or (bundle.codex_head(p).get("id") if r["agent"] == "codex" else bundle._first_obj(p).get("sessionId"))
-            kids = _kids_for(p, row, r["agent"], old)
-        else:
-            old = r.get("sid")
-        nf = Path(res["file"])
-        subs = bundle.write_claude_kids(kids, old, res["id"], nf.parent / res["id"], led, r["agent"], stop)
+    res = TL.write_claude_session(r["raw"], r["title"], cwd or r.get("cwd"), led, desktop)
+    subs = bundle.write_claude_kids(r.get("kids") or [], r.get("sid"), res["id"], Path(res["file"]).parent / res["id"], led, stop)
     tick(p.stat().st_size)
-    return dict(res, how=r["how"], agent_from=r["agent"], subs=subs)
+    return dict(res, how=r["how"], agent_from="claude", subs=subs)
 
 
 def _check(f: str) -> dict:

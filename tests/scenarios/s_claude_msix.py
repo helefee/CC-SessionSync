@@ -23,7 +23,7 @@ def sess(base, acct, org, n, mt):
         cli = str(uuid.uuid4()); (proj / f"{cli}.jsonl").write_text("{}\n")
         f = d / f"local_{uuid.uuid4().hex[:8]}.json"; f.write_text(json.dumps({"cliSessionId": cli, "title": f"t{i}", "cwd": "/x", "lastActivityAt": 1760000000000 + i})); os.utime(f, (mt, mt))
     os.utime(d, (mt, mt))
-def reset(): C.forget(); detect.forget()
+reset = C.forget
 now = time.time(); old = now - 44 * 86400
 # --- case 1: this PC today: real %APPDATA% fresh (sessions + Local Storage), MSIX has only config-ish files
 sess(REAL, A1, O1, 3, now - 60); ldb(REAL, A1, O1, "2026-10-17T05:00:00Z", now - 30)
@@ -57,18 +57,5 @@ ok(str(C.claude_app_dir()) == str(REAL), "claude_app_dir = override")
 (T / "ab/settings.json").write_text("{}"); reset()
 b = C.app_dirs_brief(); ok(len(b["choices"]) == 2 and {x["part"] for x in b["parts"]} == {"sessions", "ldb", "idb"}, "brief lists choices + parts")
 t = detect.text(); ok("桌面端会话列表：用" in t and "桌面端Local Storage（账号）：用" in t, "诊断 report shows dirs in use")
-# --- Codex store
-pk = LA / "Packages/OpenAI.Codex_2p2nqsd0c76g0"; (pk / "LocalCache/Local/Codex/Logs").mkdir(parents=True); (pk / "LocalCache/Roaming/Codex/web").mkdir(parents=True)
-ok(detect.codex_store_homes() == [], "Codex store with only Logs/web → no store home (use ~/.codex)")
-t = detect.text(); ok("商店版 Codex 已安装" in t and "用 ~/.codex" in t, "诊断 notes Codex store installed, no data there")
-(pk / "LocalCache/Local/.codex/sessions").mkdir(parents=True)
-ok(len(detect.codex_store_homes()) == 1, "Codex store home with sessions found")
-r = detect.report(); ok(any(d["label"].startswith("商店版 Codex") and d["exists"] for d in r["codex"]["dirs"]), "store home listed as Codex data dir")
-for n, e in [("Codex.exe", "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1.0.0_x64__2p2nqsd0c76g0\\app\\Codex.exe"),
-             ("ChatGPT.exe", "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1.0.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe"),
-             ("codex.exe", "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1.0.0_x64__2p2nqsd0c76g0\\app\\resources\\codex.exe")]:
-    ok(detect.classify(n, e) == [("codex", "desktop")], f"store Codex {n} → desktop running")
-(T / "procs.json").write_text(json.dumps([{"name": "Codex.exe", "exe": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1.0.0_x64__2p2nqsd0c76g0\\app\\Codex.exe"}]))
-reset(); r = detect.report(); ok(r["codex"]["running"] and r["codex"]["kinds"] == ["desktop"], "store Codex process → running")
 print("FAILS", FAILS)
 sys.exit(1 if [v for k, v in list(globals().items()) if k in ("fails", "FAILS") and v] else 0)

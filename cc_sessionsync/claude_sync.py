@@ -67,7 +67,7 @@ def _desktop_msix() -> bool | None:
     """桌面端在跑、而且是从 WindowsApps（商店版）起的？没在跑 → None。"""
     try:
         from . import detect
-        ps = [p for p in detect.processes() if detect.classify(p.get("name", ""), p.get("exe", ""), p.get("cmd", "")) == [("claude", "desktop")]]
+        ps = [p for p in detect.processes() if detect.classify(p.get("name", ""), p.get("exe", ""), p.get("cmd", "")) == "desktop"]
     except Exception:
         return None
     if not ps:

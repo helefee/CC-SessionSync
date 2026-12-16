@@ -15,7 +15,7 @@ def ok(c, m): print(("PASS " if c else "FAIL ") + m); c or FAILS.append(m)
 from cc_sessionsync import usage
 
 rnd = random.Random(5); pt = usage.price_table(); now = time.time()
-models = [("claude-code", "anthropic", "claude-opus-4-5"), ("claude-desktop", "Claude 订阅", "claude-sonnet-4-5"), ("codex", "openai", "gpt-5.1-codex"), ("dsh", "deepseek", "deepseek-chat")]
+models = [("claude-code", "anthropic", "claude-opus-4-5"), ("claude-desktop", "Claude 订阅", "claude-sonnet-4-5"), ("claude-code", "openai", "gpt-5.1-codex"), ("claude-code", "deepseek", "deepseek-chat")]
 rows = []
 for i in range(40000):                                          # 一年、4 万条假记录，越近越多
     d = int(rnd.random() ** 3 * 360)
@@ -45,9 +45,9 @@ def same_days(h, ref):
 t0 = time.perf_counter(); h = usage.heatmap({}); t_cold = time.perf_counter() - t0
 ok(h["cols"][0] == "d" and isinstance(h["days"][0], list) and "top" in h["cols"], "compact per-day arrays (cols + rows)")
 ok(same_days(h, ref_days(start=h["from"])), "heatmap from dayagg = per-request local-day totals")
-ok(same_days(usage.heatmap({"happ": "claude"}), ref_days(lambda r: r[0] in ("claude-code", "claude-desktop"), h["from"])), "Claude/Codex choice from dayagg")
+ok(same_days(usage.heatmap({"app": "claude-desktop"}), ref_days(lambda r: r[0] == "claude-desktop", h["from"])), "one app from dayagg")
 ok(same_days(usage.heatmap({"dim": "project", "key": "D:/w/p3"}), ref_days(lambda r: r[2] == "D:/w/p3", h["from"])), "one project from dayagg")
-ok(same_days(usage.heatmap({"app": "codex", "dim": "model", "key": "gpt-5.1-codex"}), ref_days(lambda r: r[0] == "codex", h["from"])), "page filter + one model from dayagg")
+ok(same_days(usage.heatmap({"app": "claude-code", "dim": "model", "key": "gpt-5.1-codex"}), ref_days(lambda r: r[1] == "gpt-5.1-codex", h["from"])), "page filter + one model from dayagg")
 t0 = time.perf_counter(); h2 = usage.heatmap({}); t_hot = time.perf_counter() - t0
 ok(h2.get("cached") and h2["ver"] == h["ver"], "same filters + same data → cached result")
 ok(t_cold < 3 and t_hot < 0.2, f"heatmap fast without scanning raw logs (cold {t_cold*1000:.0f} ms, cached {t_hot*1000:.1f} ms)")

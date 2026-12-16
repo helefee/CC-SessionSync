@@ -10,7 +10,6 @@ os.environ.update(HOME=str(H), USERPROFILE=str(H), XDG_CONFIG_HOME=str(T / "cfg"
                   CC_SESSIONSYNC_FAKE_APP=str(T / "desktop-running"), CC_SESSIONSYNC_FAKE_PROCS=str(T / "noprocs.json"),
                   CC_SESSIONSYNC_NO_WATCHER="1", CC_SESSIONSYNC_KEYSTORE="file", CC_SESSIONSYNC_UPDATE_URL=(T / "nope.json").as_uri(),
                   PYTHONIOENCODING="utf-8")
-from codex_fixture import rollout
 FAILS = []
 def ok(c, m): print(("PASS " if c else "FAIL ") + m); c or FAILS.append(m)
 def cli(*a):
@@ -26,9 +25,8 @@ for a, o, n in ((A1, O1, 2), (A2, O2, 0)):
         (d / f"local_{i}.json").write_text(json.dumps({"sessionId": f"local_{i}", "cliSessionId": c, "title": f"旧号会话{i}", "cwd": "/p", "lastActivityAt": 1000 + i}))
 ldb = T / "cfg/Claude/Local Storage/leveldb"; ldb.mkdir(parents=True)
 (ldb / "000003.log").write_bytes(b'{"eventName":"e","clientTimestamp":"2026-10-16T00:00:00Z","accountUuid":"%s","organizationUuid":"%s"}' % (A2.encode(), O2.encode()))
-rollout(H / ".codex", str(T / "proj"))
 rc, out = cli("--version"); ok(rc == 0 and "0.5.8" in out, "--version")
-rc, out = cli("status"); ok(rc == 0 and A2 in out and "Codex 对话 1 个" in out, "status")
+rc, out = cli("status"); ok(rc == 0 and A2 in out and "Codex" not in out, "status")
 rc, out = cli("sync", "--dry-run"); ok(rc == 0 and "可以补进来 2 个" in out and not list((root / A2 / O2).glob("local_*")), "sync --dry-run")
 (T / "desktop-running").write_text("1")
 rc, out = cli("sync"); ok(rc == 0 and "已排队" in out and not list((root / A2 / O2).glob("local_*")), "sync while desktop running → queued")
@@ -41,7 +39,7 @@ rc, out = cli("restore", bid); ok(rc == 0 and '"removed": 2' in out and not list
 rc, out = cli("diag"); ok(rc == 0 and "[Claude Code]" in out and str(H) not in out, "diag (home masked)")
 rc, out = cli("auto", "--once"); ok(rc == 0, "auto --once")
 rc, out = cli("selfcheck", "--offline"); ok("程序文件完整" in out and "数据目录可写" in out, "selfcheck --offline")
-rc, out = cli("sessions", "list"); ok(rc == 0 and "修登录页的 bug" in out, "sessions list")
+rc, out = cli("sessions", "list"); ok(rc == 0 and "旧号会话0" in out, "sessions list")
 rc, out = cli("sessions", "backup"); ok(rc != 0, "sessions backup removed")
 rc, out = cli("usage"); ok(rc == 0 and "请求" in out, "usage")
 rc, out = cli("key", "list"); ok(rc == 0, "key list (file keystore)")
@@ -84,8 +82,7 @@ try:
     ok(not any(x in html for x in ('data-p="models"', 'id="pg-models"', "function agPickOpen", "function pvSheet", "/api/route/", "/api/providers/", "/api/modelcfg")), "0.3.5: 供应商 page / nav / APIs gone from the page")
     ok(post("/api/route/prov-list", {}).get("code") == 404 and g("/api/modelcfg").get("code") == 404, "0.3.5: old provider APIs → 404")
     lg = g("/api/legacy"); ok(lg.get("version") == "0.3.5" and lg.get("notice") is False and lg.get("done") == [], f"0.3.5: legacy cleanup ran once at startup, nothing to restore → no notice ({lg})")
-    d = g("/api/diag"); ok("[Codex]" in d["text"] or "Codex" in d["text"], "api/diag")
-    ok("（OpenCode / ZCode" in d["text"] or "OpenCode：" in d["text"], "api/diag mentions OpenCode / ZCode")
+    d = g("/api/diag"); ok("[Claude Code]" in d["text"] and not any(x in d["text"] for x in ("Codex", "OpenCode", "DeepSeek", "Cursor")), "api/diag: Claude Code only")
     rq = urllib.request.Request("http://127.0.0.1:8799/api/status", headers={"host": "evil.example"})
     try:
         urllib.request.urlopen(rq, timeout=5); ok(False, "foreign Host header refused")

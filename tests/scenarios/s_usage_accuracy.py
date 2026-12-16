@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""0.2.4：用量口径（缓存写 5m/1h、流式快照去重、Codex 累计差值、长上下文档、fast 档、价格表、本地日历日、费用拆分、老库迁移、API 模式）。临时目录。"""
+"""0.2.4：用量口径（缓存写 5m/1h、流式快照去重、长上下文档、fast 档、价格表、本地日历日、费用拆分、老库迁移、API 模式）。临时目录。"""
 import os, sys, pathlib, json, tempfile, time, uuid, sqlite3, base64
 from pathlib import Path
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
@@ -55,39 +55,6 @@ cl(F, "m14", "r14", "my-private-model", {"input_tokens": 100, "output_tokens": 1
 cl(F, "m15", "r15", "us.anthropic.claude-sonnet-4-5-20250929-v1:0", {"input_tokens": 100_000, "output_tokens": 0}, stop="end_turn")
 # 9 本地日历日：UTC 23:30 = 马普托次日 01:30
 cl(F, "m16", "r16", "claude-sonnet-5-5", {"input_tokens": 1, "output_tokens": 1}, ts="2026-10-16T23:30:00.000Z", stop="end_turn")
-# Codex
-X = H / ".codex/sessions/2026/10/17"; X.mkdir(parents=True)
-def cx(f, typ, payload, ts):
-    with open(f, "a", encoding="utf-8") as fh: fh.write(json.dumps({"type": typ, "timestamp": ts, "payload": payload}) + "\n")
-def tc(f, tot, last, ts): cx(f, "event_msg", {"type": "token_count", "info": {"total_token_usage": tot, "last_token_usage": last}}, ts)
-def u3(i, ca, o, cw=0, r=0): return {"input_tokens": i, "cached_input_tokens": ca, "cache_write_input_tokens": cw, "output_tokens": o, "reasoning_output_tokens": r, "total_tokens": i + o}
-A = X / "rollout-2026-10-17T10-00-00-aaaa.jsonl"
-cx(A, "session_meta", {"id": "th-a", "model_provider": "openai", "cwd": "/work/cx"}, "2026-10-17T10:00:00.000Z")
-cx(A, "turn_context", {"model": "gpt-5.5"}, "2026-10-17T10:00:01.000Z")
-# CodexBar 复现：累计 100/0/20 → 同一份快照再写一次 → 累计 110/0/23；只加 last 会得 210+，正确是 110/0/23 = 133
-tc(A, u3(100, 0, 20), u3(100, 0, 20), "2026-10-17T10:00:02.000Z")
-tc(A, u3(100, 0, 20), u3(100, 0, 20), "2026-10-17T10:00:03.000Z")
-tc(A, u3(110, 0, 23), u3(100, 0, 20), "2026-10-17T10:00:04.000Z")      # last 是错的（又报了一遍上一条）：按累计差值 10/0/3
-B = X / "rollout-2026-10-17T11-00-00-bbbb.jsonl"
-cx(B, "session_meta", {"id": "th-b", "model_provider": "openai"}, "2026-10-17T11:00:00.000Z")
-cx(B, "turn_context", {"model": "gpt-5.5", "service_tier": "priority"}, "2026-10-17T11:00:01.000Z")
-# 4 口径：输入 1000 = 新 300 + 缓存读 600 + 缓存写 100；reasoning 20 在 output 50 里
-tc(B, u3(1000, 600, 50, 100, 20), u3(1000, 600, 50, 100, 20), "2026-10-17T11:00:02.000Z")
-# 累计变小（压缩）→ 退回 last，并以这次为新基线
-tc(B, u3(400, 0, 10), u3(400, 0, 10), "2026-10-17T11:00:03.000Z")
-tc(B, u3(700, 0, 30), u3(300, 0, 20), "2026-10-17T11:00:04.000Z")
-# 长上下文：一次 300K 提示（>272K：输入 ×2、输出 ×1.5），priority = fast（gpt-5.5 ×2.5）
-tc(B, u3(300_700, 0, 1030), u3(300_000, 0, 1000), "2026-10-17T11:00:05.000Z")
-# 续接 / 分叉：新文件把 A 的 token_count 原样重放，然后自己的一轮（第一条累计里含着以前的 → 用 last）
-Cf = X / "rollout-2026-10-17T12-00-00-cccc.jsonl"
-cx(Cf, "session_meta", {"id": "th-c", "model_provider": "openai"}, "2026-10-17T12:00:00.000Z")
-cx(Cf, "turn_context", {"model": "gpt-5.5"}, "2026-10-17T12:00:01.000Z")
-tc(Cf, u3(100, 0, 20), u3(100, 0, 20), "2026-10-17T10:00:02.000Z")
-tc(Cf, u3(110, 0, 23), u3(100, 0, 20), "2026-10-17T10:00:04.000Z")
-D = X / "rollout-2026-10-17T13-00-00-dddd.jsonl"
-cx(D, "session_meta", {"id": "th-d", "model_provider": "openai"}, "2026-10-17T13:00:00.000Z")
-cx(D, "turn_context", {"model": "gpt-5.5", "service_tier": "flex"}, "2026-10-17T13:00:01.000Z")
-tc(D, u3(50_000, 0, 500), u3(1000, 0, 50), "2026-10-17T13:00:02.000Z")       # 续接：累计里有以前的 49K，只算这次 1000/50
 # 12 API 模式：Cowork 在 Claude-3p 里自带的 .claude/projects；以及在 API 模式会话列表里登记过的命令行会话
 DEV = str(uuid.uuid4()); P3 = LA / "Claude-3p"; P3.mkdir(parents=True); (P3 / "ant-did").write_text(base64.b64encode(DEV.encode()).decode())
 (P3 / "configLibrary").mkdir(); (P3 / "configLibrary/_meta.json").write_text('{"appliedId":"x1"}'); (P3 / "configLibrary/x1.json").write_text('{"inferenceProvider":"gateway","inferenceGatewayApiKey":"sk-NO"}')
@@ -120,20 +87,6 @@ ok(t["partial"] and t["unpriced"] == 1, "8 总数里有没价格的部分：part
 days = {d["d"]: d["n"] for d in s["days"]}
 if hasattr(time, "tzset"):
     ok(days.get("2026-10-17", 0) >= 1 and not any(k == "2026-10-16" for k in days), f"9 UTC 23:30 记在马普托的次日（{sorted(days)}）")
-cxr = {k: v for k, v in ((r_["id"], r_) for r_ in U.logs({"app": "codex"}, 0, 50)["rows"])}
-A_rows = [v for v in cxr.values() if v["sid"] == "th-a"]
-ok(sum(v["inp"] + v["cr"] + v["cw5"] for v in A_rows) == 110 and sum(v["out"] for v in A_rows) == 23
-   and sum(v["inp"] + v["cr"] + v["cw5"] + v["out"] for v in A_rows) == 133, f"3 CodexBar 复现：110/0/23 = 133（{[(v['inp'], v['out']) for v in A_rows]}）")
-ok(len(A_rows) == 2, "3 累计不变的那条算 0（不出行）")
-ok(not [v for v in cxr.values() if v["sid"] == "th-c"], "3 分叉 / 续接重放的 token_count 不重复算")
-B_rows = sorted([v for v in cxr.values() if v["sid"] == "th-b"], key=lambda v: v["ts"])
-b0 = B_rows[0]
-ok((b0["inp"], b0["cr"], b0["cw5"], b0["out"]) == (300, 600, 100, 50), f"4 Codex 口径：新输入 = 输入 − 缓存读 − 缓存写；reasoning 不另加（{b0['inp'], b0['cr'], b0['cw5'], b0['out']}）")
-ok([v["inp"] for v in B_rows[1:3]] == [400, 300], f"3 累计变小 → 用 last，再按新基线算差值（{[v['inp'] for v in B_rows]}）")
-b3 = B_rows[3]
-ok(b3["prompt"] == 300_000 and near(b3["c_in"], 300_000 * 5 * 2 * 2.5 / 1e6) and near(b3["c_out"], 1000 * 30 * 1.5 * 2.5 / 1e6), "5 + 7 gpt-5.5 提示 >272K（输入 ×2、输出 ×1.5）+ priority（fast ×2.5）")
-d0 = [v for v in cxr.values() if v["sid"] == "th-d"][0]
-ok(d0["inp"] == 1000 and d0["out"] == 50 and near(d0["c_in"], 1000 * 5 * 0.5 / 1e6), "3 续接的第一条用 last；flex ×0.5")
 m20 = [x for x in U.logs({}, 0, 100)["rows"] if x["model"] == "grok-4.6"]
 ok(m20 and m20[0]["provider"] == "API 模式 · gateway" and m20[0]["sub"] == 0, "12 Claude-3p 里 Cowork 的日志也扫，算 API 模式")
 ok(row("cl:m21:r21")["provider"] == "API 模式 · gateway" and row("cl:m21:r21")["sub"] == 0, "12 在 API 模式会话列表里登记过的会话：不算订阅")
@@ -158,14 +111,14 @@ old.execute("INSERT INTO calls VALUES('cl:gone:r','claude-code','log',1760000000
 old.execute("INSERT INTO calls VALUES('cl:m4:r4','claude-code','log',1760000000,'s','Claude 订阅',1,'claude-sonnet-5-5',10,1000,0,0,5,0,1015,0,'x')")
 old.execute("INSERT INTO calls VALUES('cx:th-a:0:120','codex','log',1760000000,'th-a','OpenAI API',0,'gpt-5.5',100,0,0,0,20,0,120,0,'fid-a')")
 old.execute("INSERT INTO files VALUES('fid-gone',?, 'claude', 1, 1, 1, '{}')", (str(T / "deleted.jsonl"),))
-old.execute("INSERT INTO files VALUES('fid-a',?, 'codex', 1, 1, 1, '{}')", (str(A),))
 old.commit(); old.close()
 U.DB_PATH = T2 / "usage.sqlite"
 r2 = U.scan()
 ok(r2.get("migrated") and r2["migrated"]["from"] == 1, "11 老库：升级时迁移 + 重读")
 g = row("cl:gone:r")
 ok(g and g["ver"] == U.SCHEMA and g["priced"] == 1 and near(rcost(g), (100 * 2 + 10 * 10) / 1e6), "11 文件已经删掉的老记录留着、按新价格表重算费用")
-ok(row("cx:th-a:0:120") is None and sum(v["inp"] + v["out"] for v in U.logs({"app": "codex"}, 0, 50)["rows"] if v["sid"] == "th-a") == 133, "11 Codex 老键换成新键，不重复")
+ok(not [x for x in U.logs({}, 0, 200)["rows"] if x["app"] not in ("claude-code", "claude-desktop")] and not U.logs({"app": "codex"}, 0, 50)["rows"], "11 老库里其他应用（Codex）的记录不再显示、不算进来")
+ok(not [x for x in U.status()["sources"] if x["app"] == "codex"] and "gpt-5.5" not in U.options()["model"], "11 来源 / 筛选里也没有其他应用")
 ok(row("cl:m4:r4")["out"] == 120, "11 重读后取最完整的快照")
 ok(U.scan().get("migrated") is None, "11 只迁移一次")
 print("FAILS", len(FAILS)); sys.exit(1 if FAILS else 0)

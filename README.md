@@ -2,23 +2,20 @@
 
 [English](README.en.md) | **中文**
 
-Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、命令行用）。所有改动都先备份、记账本、能撤回，能演练的先演练：
+Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行用）。所有改动都先备份、记账本、能撤回，能演练的先演练：
 
 1. **账号同步**：Claude Code 换账号后，旧会话「不见了」→ 补回来。Claude 桌面端的会话列表按「账号 / 组织」分文件夹存，换号后新号的列表是空的，
    但对话内容其实都还在本机。这里把别的账号文件夹里的会话登记补进当前账号（桌面端 + 命令行两套登录都能认）。**检测到换号会弹通知**。
-2. **会话管理**：Claude Code 和 Codex 的会话放一起看；左侧按**账号**（这台电脑上所有 Claude 桌面端账号 / 组织文件夹，含商店版目录、
-   命令行账号、Codex 账号 / 供应商）或按**项目**分组，搜（标题 / 全文）、筛，只读查看对话；改名、归档、在终端里接着聊、
+2. **会话管理**：Claude Code 的会话放一起看；左侧按**账号**（这台电脑上所有 Claude 桌面端账号 / 组织文件夹，含商店版目录、命令行账号、API 模式）
+   或按**项目**分组，搜（标题 / 全文）、筛，只读查看对话；改名、归档、在终端里接着聊、
    删除（挪进回收站，不直接删）；**导出 .md / .html / 原始 jsonl 再导回来**（文件里带原始记录，无损）。
-3. **DeepSeek Harness 会话（0.2.5）**：DeepSeek Harness（dsh）的会话也在会话管理里（只读列表 / 查看 / 用量）。
-4. **Cursor 会话（0.2.6）**：Cursor 的对话（编辑器里的 Agent / Chat、agent 记录、`cursor-agent` 命令行）也在会话管理里（只读列表 / 查看）。
-5. **跨应用会话列表**：同一界面查看 Claude Code / Codex / DeepSeek Harness / Cursor / OpenCode / ZCode / Antigravity 的会话（只读浏览；`.md` / `.html` / `.jsonl` 文件导入可变成新的 Claude Code 会话）。
-6. **0.3.5 拿掉了「供应商」**（模型路由 / 卡片 / 服务商）：太重、不好懂。第一次启动 0.3.5 会把它改过的 Codex / Claude Code 配置**恢复原样**，见下文。
-7. **用量**、**诊断 / 自检**、**检查更新**、托盘和系统通知。账号同步自带同步前备份与「同步记录」一键撤销（见下；不是时间线页）。
+3. **用量统计**：读本机 Claude Code / Claude 桌面端的会话日志，按模型、项目、按天看 Tokens / 请求数 / 费用，有实时的 Token 流转图。
+4. **诊断 / 自检**、**检查更新**、托盘和系统通知。账号同步自带同步前备份与「同步记录」一键撤销。
 
 > 最早是 [CC Msg](https://github.com/helefee/CCMessage) 里的功能，这里单独拿出来，不需要装 CC Msg；两个程序的数据和设置互不影响
 > （本程序的数据都在 `~/.cc-sessionsync`）。
 
-![会话：左侧只放会话列表（按账号 / 项目分组），其他页在顶部按钮栏](docs/screenshots/v022-01-sessions-light.png)
+![会话：左侧只放会话列表（按账号 / 项目分组），其他页在顶部按钮栏](docs/screenshots/sessions-light.png)
 
 ## 安装
 
@@ -43,12 +40,23 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
 
+### 只保留 Claude Code（0.5.8 之后）
+
+只做 Claude Code 的会话同步、会话管理和用量统计。**其他应用的功能都拿掉了**：Codex、DeepSeek Harness、Cursor、OpenCode、ZCode、Antigravity
+的会话列表、查看、导入、导出、用量和检测，以及「对话气泡跟着应用换样式」。
+
+- **那些应用自己的数据一个字节都不动**，本程序只是不再读它们。
+- 用量库里老版本记下的其他应用的记录留着，但不显示、不算进任何合计。
+- 老版本从其他应用导入成的 Claude Code 会话就是普通的 Claude Code 会话，照常用。
+- 回收站 / 操作记录里属于其他应用的那几批，这个版本不会还原，会直接说明；要还原请用 0.5.8 版。还在排队、等 Codex 退出的改动会标成「已取消」。
+- 只有 0.3.5 的一次性收尾（把 0.3.0–0.3.4 改过的 Codex / Claude Code 配置恢复原样）还会碰 Codex 的配置，见下文「拿掉了「供应商」」。
+
 ### 界面
 
 - **顶部按钮栏**：账号同步 / 用量 / 诊断自检 / 检查更新（红点）/ 主题，当前页高亮；会话页保留导入 / 导出；
   **设置（齿轮）在右上角**。点了在主区域显示那一页（**不是弹窗**，用量也一样）。
   点左上角标题、左侧「会话」或任何一个会话就回到会话页。窗口窄的时候按钮只显示图标（鼠标停上去有名字）。
-- **左侧面板只放会话列表**：搜会话（Ctrl+K）、全文搜、Claude / Codex、时间、归档筛选，下面是**按账号 / 按项目**的分组树，最里层就是会话本身
+- **左侧面板只放会话列表**：搜会话（Ctrl+K）、全文搜、时间、归档筛选，下面是**按账号 / 按项目**的分组树，最里层就是会话本身
   （数量、当前账号标「当前」、没在任何桌面端账号里登记的会话归到「未知账号」）。点一组 = 筛选，点一个会话 = 在右边打开。
   面板能拖宽度（会记住），**Ctrl+B** 收起 / 展开。
   打开一个会话时中间**不再重复一份列表**，会话占满；「← 会话列表」回到列表（多选、批量导出 / 删除在那里，已选的保留），
@@ -63,12 +71,9 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
 - 单个、批量、左侧一整组都能导出。Markdown / HTML 好读（角色、时间、代码块；HTML 单文件、自带浅色 / 深色样式，工具调用折叠），
   并且**内嵌完整的原始记录**（md 里是一段隐藏注释，html 里是 `<script type="application/json">`），导回来一模一样。
 - 导入：先预览（不写任何东西），再变成一个新的 Claude Code 会话，放进你选的项目、登记进桌面端当前账号；可以撤回。别处来的 Markdown 按标题尽量解析。
-- **0.4.7：原始 jsonl 也能导回来。**「导出原始 jsonl」得到的文件（`.jsonl`，DeepSeek Harness 压缩的是 `.jsonl.zstd`）用「导入 .md / .html / .jsonl」
-  直接导入，自动认出是哪个应用的记录：Claude Code 会话原样还原（只换新会话号和标题）；Codex 对话、DeepSeek Harness 会话、Cursor / OpenCode / ZCode
-  的镜像导入成新的 Claude Code 会话。记进操作记录能撤回，写完按 Claude Code 的会话规矩自检一遍；
-  可以和 .md / .html 混在一起选；认不出的 jsonl 会说明能导什么。
-
-![导入原始 jsonl：先预览，自动认出 Claude Code / Codex](docs/screenshots/v047-import-jsonl-light.png)
+- **0.4.7：原始 jsonl 也能导回来。**「导出原始 jsonl」得到的文件、Claude Code 自己的会话记录（`.jsonl`）都能用「导入 .md / .html / .jsonl」
+  直接导入：原样还原，只换新会话号和标题。记进操作记录能撤回，写完按 Claude Code 的会话规矩自检一遍；
+  可以和 .md / .html 混在一起选；不是 Claude Code 的 jsonl 会说明导不了。
 
 ### 识别商店版 Claude 新数据目录（0.5.8）
 
@@ -89,16 +94,9 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
 
 ### 精简功能面 + 更可靠的换号检测（0.5.5）
 
-- **会话转换已移除**：不再提供跨应用「转换」页 / CLI；请用会话页的 **导入 .md / .html / .jsonl** 与 **导出**（含批量）。
+- **会话转换已移除**：不再提供「转换」页 / CLI；请用会话页的 **导入 .md / .html / .jsonl** 与 **导出**（含批量）。
 - **时间线与备份页已移除**：不再浏览快照或「恢复到 Claude」。磁盘上的 `sessions.sqlite` 不删；**账号同步**自带的同步前备份与「同步记录」一键撤销仍在。
 - **Claude 账号登录 / 切换检测加强**：同时看 `.claude.json`（含 `CLAUDE_CONFIG_DIR`）、桌面端 Local Storage、凭据文件路径/mtime/size（**从不读凭据内容或 Keychain 密文**）。防抖约 2.5 秒，有候选时加快轮询。登出→登录也算。桌面端开着时会明确提示「已检测到账号切换…等待退出后再同步」——这是已认出、在等待，不是没检查到。
-
-### Antigravity 会话列表与用量（0.5.4）
-
-- **只读**：发现 `~/.gemini/{antigravity-cli,antigravity,antigravity-ide}/brain/<id>/.system_generated/logs/transcript_full.jsonl`（对照 [CC Switch](https://github.com/farion1231/cc-switch) `agy.rs`）；同 `step_index` 多行时最后一行胜出。
-- **对话**：可在会话列表查看（只读）。**不写** Antigravity 自己的库。本程序不把 Antigravity 会话转写到其他应用。
-- **用量**：`PLANNER_RESPONSE` 上的 `input_tokens` / `output_tokens` / `cache_read_tokens` / `cache_write_tokens` 为真实计数（input 不含 cache，output 已含 thinking）；旧 `.pb` / 仅有索引的会话不估数字。
-- **限制**：无 transcript 的旧 protobuf 会话只列出；写入 Antigravity 不安全故不做。
 
 ### 换号自动同步、同步记录一键撤销、同步进度（0.5.3）
 
@@ -108,27 +106,24 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
 - **进度和提示**：同步时显示真实进度（备份 → 写入 N/M → 核对），成功后提示结果并带「撤销」，删过没带回 / 模型可能不可用的会提醒；失败时说明原因并可「重试」。后台自动同步时右下角有一个不挡操作的小进度条。
 - **限制**：同步完要**重启 Claude 桌面端**才能在侧边栏看到补进来的会话（命令行 `claude --resume` 本来就不依赖账号文件夹）。
 
-### 对话气泡样式、文本宽度、更清楚的流转图（0.5.2）
+### 文本宽度、更清楚的流转图（0.5.2）
 
-- **对话气泡跟着来源应用换样式**（浅色 / 深色各一套，都是自己写的 CSS）：Claude 米色气泡 + 衬线正文；Codex 绿色调气泡、• 工具标记；
-  Cursor 通栏描边卡片；DeepSeek Harness 浅蓝圆气泡；OpenCode 左侧色条 + 等宽字；ZCode 单色描边。出错的工具行按各自的红色显示。
-  想要统一外观：会话标题栏的 T 按钮（阅读设置）或「设置 → 外观与窗口 → 对话气泡样式」选「统一样式」。
 - **对话文本宽度可调**：窄 / 标准（860px，缺省）/ 宽 / 全宽，或 520–1600px 滑块，拖动实时生效，会记住（本机 + `settings.json`）。
 - **会话页不再重复显示列表**：打开会话时会话占满，「← 会话列表」回去；要旧的左右分栏点「并排显示列表」。
 - **用量页 Token 流转版式重做**：四列圆角卡片、带子粗细按比例尺、时间轴单独一张图、悬停提示不挡内容。
 
 ### Token 流转动画与「关于」（0.5.1）
 
-- **会话详情里多了「对话 | Token 流转」**（Claude Code、Codex、DeepSeek Harness）：把这个会话**每一次模型调用**按记录里的真实用量回放，不是装饰动画。
-  - 数据来源和「用量」页同一套口径：Claude Code 每次回复的 `message.usage`（流式拆行去重、含子代理）、Codex 的 `token_count` / `token_usage_record`（按累计值求差）、DeepSeek Harness 的 `usage`；合计和用量库逐项对得上（测试里核对）。
+- **会话详情里多了「对话 | Token 流转」**（0.5.6 已拿掉，用量页的流转还在）：把这个会话**每一次模型调用**按记录里的真实用量回放，不是装饰动画。
+  - 数据来源和「用量」页同一套口径：Claude Code 每次回复的 `message.usage`（流式拆行去重、含子代理）；合计和用量库逐项对得上（测试里核对）。
   - 左边是输入：**缓存读 / 缓存写 / 新输入**三股，中间是模型（显示这次的上下文大小），右边是**输出**（含思考）和**工具调用**；工具结果用虚线绕回下一次调用的输入，看得出 agent 循环。
   - 带子宽度、粒子个数都按真实 token 数换算：输入侧每个粒子代表固定的 token 数，整段会话的粒子总数正好等于「合计 ÷ 单位」；输出通常比输入小两个数量级，所以输出侧按 1 / 2 / 5 的整数倍放大，倍数写在图上和图例里。
   - 播放 / 暂停、上一次 / 下一次（← →、空格）、拖动进度条或点底部时间轴跳到任意一次调用，0.5× – 8× 变速；时间轴每根柱是一次调用，竖线是你说话的轮次，子代理的调用下面有标记。
   - 下面是**累计到播放位置为止**的新输入、缓存读写、输出（其中思考）、合计、缓存命中率、工具调用次数和费用，以及当前这次调用的模型、时间、距上次间隔、所在轮次和你那一轮说的话、调了哪些工具。
-  - **实时**：会话还在进行（记录文件 2 分钟内改过）时打开就自动进「● 实时」，指示点会跳动。每来一次新的模型调用，就把它的流转放出来，时间轴多一根柱，累计、费用、缓存命中率也跟着更新。没有新调用时显示「等待新调用…（上一次 N 秒前）」。往回拖或暂停就不再跟随，时间轴照样长，点「回到实时」跳回最新那次；再点「实时」按钮可以退出。会话列表顶栏的「● 实时」会直接打开最近在动的那个 Claude Code / Codex / DeepSeek Harness 会话。
-    - 后端用本地服务的长轮询（每次最多等 15 秒，仍然要一次性 token），只读记录文件新增的字节（Claude 也读子代理 `agent-*.jsonl`），不会每次整份重新解析。还没写完的半行留到下次再读；文件被截短或换掉时整份重发。DeepSeek Harness 的记录是 zstd 压缩的，文件变了才重新读。
-  - 浅色 / 深色、中文 / English 都跟着变；系统开了「减少动态效果」时不自动播放。不联网、不加依赖。Cursor / OpenCode / ZCode 的本地记录里没有逐次用量，会直接说明。
-- **「用量」页也有「Token 流转」**（第三个提交）：在按天分布那张图下面，按页面上的筛选（时间段、应用、供应商、模型）把**真实用量**画成四列流向：**来源应用 → 输入种类（缓存读 / 缓存写 / 新输入）→ 模型 → 输出（回复 / 思考）**。
+  - **实时**：会话还在进行（记录文件 2 分钟内改过）时打开就自动进「● 实时」，指示点会跳动。每来一次新的模型调用，就把它的流转放出来，时间轴多一根柱，累计、费用、缓存命中率也跟着更新。没有新调用时显示「等待新调用…（上一次 N 秒前）」。往回拖或暂停就不再跟随，时间轴照样长，点「回到实时」跳回最新那次；再点「实时」按钮可以退出。会话列表顶栏的「● 实时」会直接打开最近在动的那个会话。
+    - 后端用本地服务的长轮询（每次最多等 15 秒，仍然要一次性 token），只读记录文件新增的字节（Claude 也读子代理 `agent-*.jsonl`），不会每次整份重新解析。还没写完的半行留到下次再读；文件被截短或换掉时整份重发。
+  - 浅色 / 深色、中文 / English 都跟着变；系统开了「减少动态效果」时不自动播放。不联网、不加依赖。
+- **「用量」页也有「Token 流转」**（第三个提交）：在按天分布那张图下面，按页面上的筛选（时间段、供应商、模型）把**真实用量**画成四列流向：**来源应用 → 输入种类（缓存读 / 缓存写 / 新输入）→ 模型 → 输出（回复 / 思考）**。
   - 数据在本地服务端聚合（`/api/usage/flow`）：按时间桶 × 应用 × 模型给出请求数、各类 token、思考、费用和缺价条数，口径和「用量」页的 `summary()` 一致（测试里逐个筛选核对）。模型最多单列 7 个，其余并进「其他模型」；两天内按小时、四个月内按天、再长按周。
   - 带子宽度按 token 数换算，浅色底是整段时间的总量，实色是播放到当前位置的累计；粒子按每段时间的真实用量发出。输出比输入小很多，按 1 / 2 / 5 的倍数放大，倍数写在图上。
   - 播放 / 暂停、拖动、0.5×–4× 变速；下面是累计到播放位置的合计、新输入、缓存读写、输出、思考、请求数、缓存命中率和费用（数字滚动变化）。悬停带子、节点或底部的柱能看到准确数字。
@@ -142,27 +137,13 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
   - 用量页的粒子不再随机抽样：每个时间桶里每条路径发几个粒子按真实用量用累计取整算好，整段加起来正好 = 合计 ÷ 单位；没有用量的时间段一个粒子也没有；实时新增按新旧差值发。测试 `s_flow_fidelity.py` 用 node 跑页面里的函数核对这些。
   - 模型列的标签有自己的空当，不再压在输出带子上；统计卡片、工具条、画布卡片的版式也整理了一遍。
 
-![用量页：模型图标、比例切换和粒子单位](docs/screenshots/v052-usageflow-zh-light.png)
+![用量页的 Token 流转（按筛选的真实用量）](docs/screenshots/usageflow-light.png)
 
-![会话里的 Token 流转（真实比例，深色）](docs/screenshots/v052-sessionflow-zh-dark-true.png)
+![用量页的 Token 流转（深色）](docs/screenshots/usageflow-dark.png)
 
 - **「关于」页**：顶栏右上角的 ⓘ、设置页标题下的链接、托盘菜单「关于…」都能打开。写着版本号、作者 [helefee](https://github.com/helefee)、仓库 [helefee/CC-SessionSync](https://github.com/helefee/CC-SessionSync)、MIT 许可证、问题反馈和发布页链接，还有系统和数据目录；能直接检查更新。
 
-![Token 流转：按每次调用的真实用量回放](docs/screenshots/v051-tokenflow-light.png)
-
-![深色](docs/screenshots/v051-tokenflow-dark.png)
-
-![用量页的 Token 流转（按筛选的真实用量）](docs/screenshots/v051-usageflow-zh-light-hover.png)
-
-![用量页的 Token 流转（深色）](docs/screenshots/v051-usageflow-zh-dark.png)
-
-![会话里的 Token 流转（新样式）](docs/screenshots/v051-sessionflow-zh-light.png)
-
-![实时：新调用到了，跟着放](docs/screenshots/v051-live-zh-light-new.png)
-
-![实时：往回看时给「回到实时」](docs/screenshots/v051-live-zh-light-back.png)
-
-![关于](docs/screenshots/v051-about-light.png)
+![关于](docs/screenshots/about-light.png)
 
 ### 账号同步：删过的不复活、撤回按原样换回、同步 / 撤回之后自动核对（0.5.0）
 
@@ -176,11 +157,9 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
   同步后在 Claude 里点开 / 接着聊过的算正常，单独说。「账号同步 → 同步记录」里每次同步都有「核对」按钮；命令行 `cc-sessionsync verify <备份号>`。
 - 再同步一次不会重复写、不多出备份（幂等）。
 
-![同步之后核对：同步后在 Claude 里删掉的那个列出来](docs/screenshots/v050-verify.png)
-
 ### 主会话 / 子会话按隶属关系显示；对话改成聊天样式（0.4.9）
 
-- **会话列表像 Claude 桌面端那样分层**：侧边会话、任务派生的会话（桌面端登记里的 `spawnedFrom`）和 Codex 的子线程，缩进挂在父会话下面，
+- **会话列表像 Claude 桌面端那样分层**：侧边会话、任务派生的会话（桌面端登记里的 `spawnedFrom`），缩进挂在父会话下面，
   左边一条细竖线；父会话旁边写着有几个子会话，点小箭头收起 / 展开（记住）。左侧「按账号 / 按项目」分组和右边的列表都是这样。
   父会话不在（删了 / 被筛掉）的子会话照常放在顶层，标一个「子会话」；搜到子会话时父会话也淡淡地带出来，看得出是谁的。数目不变；
   勾选、批量归档 / 导出 / 删除、改名照旧，勾了主会话还可以一键「加上子会话」。
@@ -188,33 +167,33 @@ Claude Code / Codex 的会话管家，Windows 桌面程序（也能 pip 装、�
   工具调用收成一行（图标 + 工具名 + 命令 / 文件），连着的几个合成「运行了 2 个命令，读了 1 个文件…」，点开看完整输入和结果，出错的标红；
   思考过程收起来；派出去的子代理可以直接点开看它自己的记录；悬停出现复制按钮。大会话先显示最近 300 条，「加载更早的」再往前翻。
 
-![主会话 / 子会话分层 + 聊天样式的记录](docs/screenshots/v049-tree-chat.png)
+![聊天样式的记录（深色）](docs/screenshots/chat-dark.png)
 
 ### 大文件、批量、文件夹导入；子会话跟着走（0.4.8）
 
 - **不再限制 200 MB**，几百 MB 的会话也能导：桌面版用系统的「选文件 / 选文件夹」对话框，页面只拿到路径，文件内容不经过页面；
   浏览器里退回到分块上传（8 MB 一块，原样字节）。0.4.7 是页面把整份文件读成字符串再发过去，十几个上百 MB 的文件一起选会把窗口撑崩。
-- **批量 / 文件夹**：「导入文件夹…」列出文件夹第一层能导的文件（大小、哪个应用、标题、类型、含几个子会话；消息条数后台慢慢数），
+- **批量 / 文件夹**：「导入文件夹…」列出文件夹第一层能导的文件（大小、标题、类型、含几个子会话；消息条数后台慢慢数），
   全选 / 全不选；导入在后台一个一个做，显示「正在导入第 3/17 个」、能取消（做完的留下，正在做的不留半截）；一个出错不影响别的；整批一笔账，一次撤回。
 - **省内存**：Claude Code → Claude Code 是一行一行流式复制（只换会话号），一次一个文件；17 个共 989 MB 的假会话，本机测导入 13 秒、
   本程序内存峰值约 90 MB（窗口里约 240 MB）。命令行也能导：`cc-sessionsync import <文件或文件夹> [--apply]`。
 - **子会话（子代理）**：「导出原始 jsonl」会把会话的子代理记录（`<会话号>/subagents/agent-*.jsonl`、meta、tool-results）一起放进旁边同名的
   `<导出文件>.ccss/` 文件夹（带 `manifest.json`：类型 主会话 / 子会话、父会话号、agentId、标题、工作目录）；.md / .html 导出把它们也藏进文件里。
   导入时写到新会话的 `<新会话号>/subagents/` 下，sessionId 换成新的、agentId 不动，Claude Code 里照样是主会话 + 子代理；
-  批量 / 文件夹导入时子会话文件归到主会话下面，不会被当成单独的会话。Codex 的子代理线程（rollout 里记着父线程）也一起导出、导回成 Claude Code 的子代理记录。
+  批量 / 文件夹导入时子会话文件归到主会话下面，不会被当成单独的会话。
 - **标题保持原样**，不再加「（导入）」。
 - **账号同步带上会话关系**：桌面端登记里的 `spawnedFrom`（侧边会话 / 任务派生的子会话）——同步子会话时父会话一起补，只挑子会话也会自动带上父会话；
   父会话带不过来（不在 / 在当前号里删过）的照样补，但预览里写明「会显示为独立会话」；子会话引用的任务记录（`tasks.json` / `scheduled-tasks.json`）
   按 id 合并过去，先备份、撤回时一起还原。
 
-![批量导入：17 个大文件 + 一个带 3 个子会话的会话](docs/screenshots/v048-import-batch.png)
+![批量导入：先预览，选好再导](docs/screenshots/import-light.png)
 
 ![账号同步：子会话排在父会话下面](docs/screenshots/v048-sync-relations.png)
 
 ### 检测到换号
 
-每 10 秒看一眼 Claude 桌面端 / 命令行 / Codex 的登录信息（只看文件修改时间，变了才读，几乎不占 CPU），确认稳定后弹一次通知
-「检测到 Claude Code/Codex 账号已切换：旧 → 新」，窗口顶部出现提示条，带「立即同步」「打开」。通知和界面里只显示打码的账号（`z***@example.com`），
+每 10 秒看一眼 Claude 桌面端 / 命令行的登录信息（只看文件修改时间，变了才读，几乎不占 CPU），确认稳定后弹一次通知
+「检测到 Claude Code 账号已切换：旧 → 新」，窗口顶部出现提示条，带「立即同步」「打开」。通知和界面里只显示打码的账号（`z***@example.com`），
 从不读、不显示 token。Windows 的托盘气泡不能放按钮，所以点通知 = 打开窗口，按钮在窗口的提示条上。
 
 0.2.5 修了「明明同步过了还一直提示检测到切换账号」：桌面端 Local Storage 里有个几个月前的旧文件，里面是以前那个账号的记录，一直没删；
@@ -266,17 +245,15 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 
 | | |
 |---|---|
-| ![API 模式分组和无法打开的条目](docs/screenshots/v024-p-orphan.png) | ![同步到 API 模式](docs/screenshots/v024-p-sync-api.png) |
+| ![API 模式分组和无法打开的条目](docs/screenshots/orphan-dark.png) | ![同步到 API 模式](docs/screenshots/sync-api.png) |
 | 分组「API / 第三方供应商（3P）」；对话文件不在的条目照样显示、只给能做的操作。 | 同步目标「API 模式（所有供应商共用）」。 |
-| ![诊断](docs/screenshots/v024-p-diag-3p.png) | |
+| ![诊断](docs/screenshots/diag-api.png) | |
 | 诊断：模式、在用的目录、候选目录；只有供应商类型。 | |
 
 ### 用量怎么算（0.2.4）
 
 - **Claude 缓存写**分 5 分钟 / 1 小时两种（`usage.cache_creation.ephemeral_5m/1h_input_tokens`）：5 分钟按输入价 1.25 倍、1 小时按 2 倍；日志里没拆分才全按 5 分钟，拆分比合计大就封顶。
 - **Claude Code 去重**：同一个 `message.id` + `requestId` 流式写了好几行时，留**最完整**的那份（用量最大 / 有 `stop_reason`），不是第一行；没有 `requestId` 的行按 `message.id` 算，不丢。
-- **Codex**：按累计值 `total_token_usage` 算每次的差值（累计没变算 0；变小了就退回这一次的 `last_token_usage` 并以它为新基线），不直接把 `last_token_usage` 加起来；续接 / 分叉文件重放的旧记录只算一次。
-  新输入 = 输入 − 缓存读 − 缓存写；reasoning 已经在输出里，不另加。
 - **长上下文**按每次请求的提示长度分档、整条请求加价：OpenAI 超过 272K 输入侧 2 倍、输出 1.5 倍；Haiku 5.5 超过 100K 全部 5 倍；Sonnet 4 / 4.5 超过 200K 输入 2 倍、输出 1.5 倍。
 - **fast / priority / flex / batch** 档、Claude `inference_geo=us` 按官方倍率；没有官方倍率的档按标准价算并标「估」。
 - **价格表**每一条带「核对日期」（按 Anthropic / OpenAI 官方价格页核对），价格页看得到；模型名先规范化（日期、`-thinking`、`[1m]`、档位后缀、Bedrock / Vertex 前缀）再精确查。
@@ -284,17 +261,8 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 - 按本机时区的**日历日**汇总；每条记录存好费用拆分（新输入 / 缓存读 / 缓存写 5m / 1h / 输出），悬停能看到。
 - 也扫桌面端 Cowork 自带的 `local-agent-mode-sessions\…\.claude\projects`；API 模式里的会话算到「API 模式 · 供应商类型」，不算订阅。
 - 升级时自动把老的用量库按新口径重读一遍；已经删掉的会话文件留下的老记录保留、按新价格表重算。
-- 图表：「用量趋势」和新加的「按模型 / 按项目分布」都可以在「原样式 / 曲线图」之间切换（缺省原样式，会记住）。曲线图是平滑曲线 + 渐变填充，
-  可以按类型（新输入 / 输出 / 缓存读 / 缓存写 / 费用）、Claude / Codex、按模型分，悬停显示准确数值和费用拆分，点图例开关，跟着时间范围、深浅色走。
-
-| | |
-|---|---|
-| ![曲线图](docs/screenshots/v024-u-curve-light.png) | ![曲线图（深色）](docs/screenshots/v024-u-curve-dark.png) |
-| 用量趋势 · 曲线图：按类型，悬停看准确数值和费用拆分。 | 深色。 |
-| ![按模型](docs/screenshots/v024-u-curve-model.png) | ![按项目](docs/screenshots/v024-u-dist-project-curve.png) |
-| 按模型的趋势和分布。 | 按项目分布 · 曲线图。 |
-
-
+- 图表（0.5.6 起统一成简单柱状图，下面是当时的做法）：「用量趋势」和新加的「按模型 / 按项目分布」都可以在「原样式 / 曲线图」之间切换（缺省原样式，会记住）。曲线图是平滑曲线 + 渐变填充，
+  可以按类型（新输入 / 输出 / 缓存读 / 缓存写 / 费用）、按模型分，悬停显示准确数值和费用拆分，点图例开关，跟着时间范围、深浅色走。
 
 ### 用量页提速（0.4.6）
 
@@ -306,19 +274,15 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 - 在约 57 万条假记录（一年，最近 35 天每天 1.2–1.7 万条）上实测：切到「7 天」从 3.4 秒降到 0.3 秒，「30 天」从 3.9 秒降到 1.2 秒，
   连点 5 次从 17 秒降到 0.7 秒；矩阵图读取从约 2 秒降到 15–40 毫秒（缓存命中不到 1 毫秒）。
 
-![切换时间段，矩阵图不重新读取](docs/screenshots/v046-matrix-range-switch.png)
-
-### 用量：按天分布的矩阵图（0.4.4 / 0.4.5）
+### 用量：按天分布的矩阵图（0.4.4 / 0.4.5，0.5.6 起换成柱状图）
 
 - 「用量」页现在是两张卡片：上面是**按模型分布**（和以前一样，原样式 / 曲线图），下面是**按天分布**。
 - 「按天分布」的样式切换多了一个 **矩阵图**，并且是**缺省**（原样式 / 曲线图 / 矩阵图，切换后会记住）：像 GitHub 贡献图那样的日历热力图，
   一列是一周，一行是星期几（标 一 / 三 / 五），上面标月份，显示**最近一年**、自动滚到最新一周（窗口窄时可以左右滚）。
   颜色分 5 档（少 → 多），按有用量那些天的四分位分档，浅色 / 深色主题都用程序的主色。
 - 鼠标放到格子上：那天的日期、Tokens、请求数、费用，和当天用得最多的模型。
-- 这张卡片原来的控件照样生效：**Tokens / 请求数 / 费用**；**按类型**（合计 / 新输入 / 输出 / 缓存读 / 缓存写）、**Claude / Codex**（只看一个应用）、
-  **按模型**（只看一个模型）。页面上方的应用 / 供应商 / 模型筛选也生效；矩阵图总是看最近一年，不跟着「今天 / 7 天 / 30 天」变。
-
-![按天分布：矩阵图](docs/screenshots/v045-matrix-light.png)
+- 这张卡片原来的控件照样生效：**Tokens / 请求数 / 费用**；**按类型**（合计 / 新输入 / 输出 / 缓存读 / 缓存写）、
+  **按模型**（只看一个模型）。页面上方的供应商 / 模型筛选也生效；矩阵图总是看最近一年，不跟着「今天 / 7 天 / 30 天」变。
 
 ### 中文 / English 界面（0.4.3）
 
@@ -326,14 +290,14 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
   跟随系统 / 中文 / English，切换后窗口马上重新载入。托盘菜单、提示和系统通知也跟着变。
 - 只翻程序自己的文字，**你的会话标题和对话内容不会被翻译**。命令行输出还是中文。
 - 英文说明见 [README.en.md](README.en.md)。
-- 开发：界面文字在代码里还是中文写；`cc_sessionsync/i18n/en.json` 是「中文片段 → 英文」对照表（约 2080 条）。
+- 开发：界面文字在代码里还是中文写；`cc_sessionsync/i18n/en.json` 是「中文片段 → 英文」对照表（约 1500 条）。
   `python tools/i18n_extract.py` 把新加的文字补进去（值为 null），`--check` 有没翻的就失败（测试里会跑）。
 
-![英文界面：设置里的界面语言](docs/screenshots/v043-en-settings-language.png)
+![英文界面：设置里的界面语言](docs/screenshots/en-settings.png)
 
 ### 安装包更小 + 更新失败自动换回（0.4.2）
 
-- **安装包更小**：打包时不再带用不着的模块（asyncio、multiprocessing、调试 / 性能分析工具、zstandard 和 PyYAML 的备用实现等），
+- **安装包更小**：打包时不再带用不着的模块（asyncio、multiprocessing、调试 / 性能分析工具等），
   打开链接时优化（LTO），去掉断言，安装包用更强的压缩。实测（GitHub Actions 同一台 Windows 构建机）：
 
   | | 0.4.1 | 0.4.2 |
@@ -370,12 +334,6 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 | 15 006 个会话，0.3.9 再次启动 | 4.39 秒 | 0.696 秒 | 143 MB |
 | 15 006 个会话，0.4.0 再次启动 | **0.15 秒**（先显示上次的列表） | **0.064 秒** | **101 MB** |
 
-| 再次打开：先显示上次的列表 | 点开才读详情 |
-|---|---|
-| ![](docs/screenshots/v040-relaunch-cached-list.png) | ![](docs/screenshots/v040-open-session-lazy-detail.png) |
-
-![](docs/screenshots/v040-startup-memory-numbers.png)
-
 ### 清理配置备份（0.3.9）
 
 `~/.cc-sessionsync/backups` 里放的是改配置文件之前留的备份，来自 0.2–0.3.4 改 Codex / Claude Code 配置时，以及 0.3.5 收拾旧改动时。
@@ -389,25 +347,19 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 - 只删 backups 文件夹第一层里认得出来的备份文件，`index.jsonl` 里对应的行会一起去掉。子文件夹和认不出来的文件都不动。
 - 命令行：`cc-sessionsync clean-backups --days 90 [--mb 200]` 只预览，加 `--yes` 才删。
 
-| 清理前预览 | 设置 → 高级 |
-|---|---|
-| ![](docs/screenshots/v039-clean-preview.png) | ![](docs/screenshots/v039-settings-advanced.png) |
+![清理前预览](docs/screenshots/v039-clean-preview.png)
 
 ### 存储格式自检（0.3.8）
 
-应用升级后可能改了存会话的格式：OpenCode 换了表、ZCode 改了列名、Cursor 的 `_v` 版本变了、Codex 的 rollout 多了新的记录类型等等。
-以前遇到这种情况，会话就悄悄从列表里少了几个；现在会**明确告诉你**。
+Claude Code 升级后可能改了会话记录的格式。以前遇到这种情况，会话就悄悄从列表里少了几个；现在会**明确告诉你**。
 
-- 启动 1 分钟后在后台查一次，之后每 6 小时查一次，**只读**：只看表名、列名、记录类型、格式版本和条数，不读账号或凭据表。
-- 有问题时**顶上出提示条**：哪些应用、有几个会话读不出来。点「看诊断」看细节；点「知道了」后，同样的问题不再提示，出了新问题才会再提示。
+- 启动 1 分钟后在后台查一次，之后每 6 小时查一次，**只读**：只看记录类型、字段和条数。
+- 有问题时**顶上出提示条**：有几个会话读不出来。点「看诊断」看细节；点「知道了」后，同样的问题不再提示，出了新问题才会再提示。
   托盘也会弹一次通知，每种问题只弹一次。
-- **诊断自检 → 存储格式自检**：每个应用一行，写明认出的格式、读得出 / 读不出的会话数、发现了什么，并给出建议（一般是先升级 CC Session Sync；会话本身没坏）。可以点「重新检查」。
-  「自检」列表里也有每个应用的「存储格式」一项。
-- OpenCode / ZCode 缺了不认识的可选列时，照样把能读的会话读出来，不再整库读失败。
+- **诊断自检 → 存储格式自检**：写明认出的格式、读得出 / 读不出的会话数、发现了什么，并给出建议（一般是先升级 CC Session Sync；会话本身没坏）。可以点「重新检查」。
+  「自检」列表里也有「存储格式」一项。
 
-| 顶上提示 | 诊断里的存储格式自检 |
-|---|---|
-| ![](docs/screenshots/v038-format-banner.png) | ![](docs/screenshots/v038-diag-formats.png) |
+![诊断里的存储格式自检](docs/screenshots/diag-formats.png)
 
 ### 拿掉了「供应商」（0.3.5）
 
@@ -430,9 +382,7 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 - 每个要改的文件**先备份**进 `~/.cc-sessionsync/backups`（和以前改配置时的备份同一处），做了什么记在 `~/.cc-sessionsync/legacy-0.3.5.json` / `legacy-0.3.5.log`；
   旧记录 `route.json` 改名成 `route.json.removed-0.3.5`。「诊断自检」里会检查还有没有残留。
 
-| 第一次启动 0.3.5 | 之后（顶栏没有「供应商」了） |
-|---|---|
-| ![](docs/screenshots/v035-notice.png) | ![](docs/screenshots/v035-nav.png) |
+![第一次启动 0.3.5](docs/screenshots/v035-notice.png)
 
 **没动的**：你存在凭据管理器里的服务商 key（`prov-…` / `card-…` / 0.2 的 `claude-…` / `codex-…`）留着；`CCSessionSync.exe key get <名字>` 命令也留着——
 0.2 的「供应商列表」切换过去、或者直连卡片写的取 key 命令还指着它，删了那些配置会断。不想要了就在 Codex / Claude Code 里改回自己的设置，再到 Windows 凭据管理器里删 `CCSessionSync/key/…`。
@@ -444,13 +394,9 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
   `Ctrl` + `0` 还原，也可以按住 `Ctrl` 滚滚轮。两个都会记住。
 - Windows 桌面版按显示器的缩放（125% / 150%）清晰显示（DPI 感知），上面的缩放是在这之外再放大。顶栏放不下时只留图标（鼠标停上去看名字）。
 
-| 100% | 125% | 150% |
-|---|---|---|
-| ![](docs/screenshots/v026-settings-dpi1.png) | ![](docs/screenshots/v026-settings-dpi1.25.png) | ![](docs/screenshots/v026-settings-dpi1.5.png) |
-
 | 界面缩放 150% | 字号「特大」 |
 |---|---|
-| ![](docs/screenshots/v026-zoom150.png) | ![](docs/screenshots/v026-font-xl.png) |
+| ![](docs/screenshots/zoom-150.png) | ![](docs/screenshots/font-xl.png) |
 
 ### 检查更新（不会自动安装）
 
@@ -466,19 +412,18 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 
 | | |
 |---|---|
-| ![按账号分组](docs/screenshots/v021-04-tree-account-expanded-dark.png) | ![会话](docs/screenshots/v022-14-codex-light.png) |
-| **按账号分组**（深色）：账号下再按项目分，选中一组可以整组导出。 | **会话**：只读查看、改名、归档、导出、在终端里接着聊、删除进回收站，可批量。 |
-| ![导入](docs/screenshots/04-codex-dryrun-light.png) | ![用量](docs/screenshots/v022-02-usage-light.png) |
-| **导入 .md / .html / .jsonl**：先预览，无损 / 按标题解析一目了然。 | **用量**（页面，不是弹窗）：读本机会话日志（同一次请求只算一次），缓存读 / 写分开算；费用「按 API 价折算」，不是实际账单；没价格的模型显示「—」。 |
-| ![设置](docs/screenshots/v022-10-settings-light.png) | ![诊断](docs/screenshots/v022-12-diag-light.png) |
-| **设置**：主题、托盘、开机自启、通知、自动同步、总是显示完整账号、检查更新。 | **诊断 / 自检**：每一项通过 / 注意 / 没通过，附建议；第一次启动自动跑一次。报告里账号打码，可以直接复制发出来。 |
+| ![账号同步](docs/screenshots/sync-light.png) | ![会话](docs/screenshots/chat-dark.png) |
+| **账号同步**：一键把别的账号的会话补进来，同步记录里能撤销、核对。 | **会话**（深色）：只读查看、改名、归档、导出、在终端里接着聊、删除进回收站，可批量。 |
+| ![导入](docs/screenshots/import-light.png) | ![用量](docs/screenshots/usage-light.png) |
+| **导入 .md / .html / .jsonl**：先预览，无损 / 按标题解析一目了然。 | **用量**：读本机会话日志（同一次请求只算一次），缓存读 / 写分开算；费用「按 API 价折算」，不是实际账单；没价格的模型显示「—」。 |
+| ![设置](docs/screenshots/settings-light.png) | ![诊断](docs/screenshots/diag-light.png) |
+| **设置**：语言、主题、字号、托盘、开机自启、通知、自动同步、总是显示完整账号、检查更新。 | **诊断 / 自检**：每一项通过 / 注意 / 没通过，附建议；第一次启动自动跑一次。报告里账号打码，可以直接复制发出来。 |
 
 ### 会话管理怎么改文件
 
-- **改名**：缺省只改本程序里的显示名（别名），什么文件都不动。勾「也改 Claude/Codex 自己显示的名字」才写：Claude 在会话记录末尾追加一条
-  `custom-title`（Claude Code 自己的改名格式），登记过的再改桌面端列表标题；Codex 在 `session_index.jsonl` 追加一条、并改 state 数据库里的名字
-  （和 Codex 自己改名的做法一样）。改之前先备份。
-- **归档**：Claude 改桌面端列表里的「已归档」；Codex 跟 Codex 自己一样，把会话文件挪进 `archived_sessions/` 并更新数据库。
+- **改名**：缺省只改本程序里的显示名（别名），什么文件都不动。勾「也改 Claude 自己显示的名字」才写：在会话记录末尾追加一条
+  `custom-title`（Claude Code 自己的改名格式），登记过的再改桌面端列表标题。改之前先备份。
+- **归档**：改桌面端列表里的「已归档」。
 - **删除**：先把会话记录完整存进会话备份库，再把文件（和桌面端列表那一条）挪进 `~/.cc-sessionsync/trash/`。回收站里「彻底删除」要再输入 `DELETE` 确认。
 - **还原**：原位置空着就放回原位；原位置已经有文件了就另存一份新的，不覆盖。
 - 要改 Claude 桌面端列表、它又开着：排队，等它退出后再做（见下文「怎么保证安全」）。每一步都进操作记录，可以撤回。
@@ -488,7 +433,7 @@ Claude 桌面端可以不用订阅登录，改走自己的推理网关 / 第三�
 ```bash
 cc-sessionsync                            # 打开桌面窗口（= cc-sessionsync desktop）
 cc-sessionsync ui --port 8766 --no-browser  # 只起本地网页界面，不开窗口
-cc-sessionsync status                     # 桌面端 / 命令行当前登的号、各账号文件夹、Codex 对话数
+cc-sessionsync status                     # 桌面端 / 命令行当前登的号、各账号文件夹
 
 # ① 换号后补齐
 cc-sessionsync sync --dry-run             # 演练：两边（桌面端 / 命令行）各算一遍会补哪些
@@ -502,10 +447,10 @@ cc-sessionsync auto                       # 前台常驻：桌面端没开时自
 
 # ② 导入 / 导出会话
 cc-sessionsync import <文件或文件夹>          # 预览导入 .md / .html / .jsonl（加 --apply 才写）
-cc-sessionsync sessions export claude <会话号> --fmt md
+cc-sessionsync sessions export <会话号> --fmt md
 
 # ③ 会话管理（命令行只读；改名 / 删除 / 还原请在窗口里做）
-cc-sessionsync sessions list [--agent claude|codex] [-n 50]
+cc-sessionsync sessions list [-n 50]
 cc-sessionsync sessions trash             # 回收站
 cc-sessionsync sessions ops               # 操作记录
 cc-sessionsync usage [--full]             # 用量汇总
@@ -528,7 +473,6 @@ cc-sessionsync usage [--full]             # 用量汇总
 | | 缺省 | 改 |
 |---|---|---|
 | Claude Code 数据 | `~/.claude` | `CLAUDE_CONFIG_DIR` |
-| Codex 数据 | `~/.codex`（商店版 Codex 的虚拟化目录里有会话、`~/.codex` 没有时用那边） | `CODEX_HOME` |
 | Claude 桌面端数据 | Windows `%APPDATA%\Claude`；商店（MSIX）版 `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`；macOS `~/Library/Application Support/Claude`；Linux `~/.config/Claude` | 界面「检测 / 目录」里手动选 |
 | Claude 桌面端 API 模式（3P） | `%LOCALAPPDATA%\Claude-3p`（旧位置 `%APPDATA%\Claude-3p`，商店版虚拟化目录里的也认） | `CLAUDE_USER_DATA_DIR`（签名版桌面端会忽略） |
 | 本工具自己的数据 | `~/.cc-sessionsync` | `CC_SESSIONSYNC_HOME` |
@@ -551,7 +495,8 @@ Windows 安装包：`tools/build_desktop.ps1`（Nuitka 编译 + 隐藏窗口冒�
 发版：改 `cc_sessionsync/__init__.py` 的 `__version__`，打 `v<版本>` 标签，`release` 工作流会出 `CCSessionSync-Setup-<版本>.exe`（+ `.sha256`）、
 wheel、sdist 和 `SHA256SUMS.txt`。
 
-许可：MIT，见 [LICENSE](LICENSE)；第三方声明见 [THIRD_PARTY_NOTICES.
+许可：MIT，见 [LICENSE](LICENSE)；第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
 ## English
 
 See **[README.en.md](README.en.md)** for the full English README. The app itself also has an English UI since 0.4.3

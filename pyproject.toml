@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/*.txt"]
 authors = [{ name = "helefee" }]
-keywords = ["claude-code", "codex", "session", "sync", "claude-desktop"]
+keywords = ["claude-code", "session", "sync", "claude-desktop"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Operating System :: Microsoft :: Windows",
@@ -20,7 +20,7 @@ classifiers = [
   "Environment :: Console",
   "Environment :: Win32 (MS Windows)",
 ]
-dependencies = ["tomlkit>=0.12", "zstandard>=0.22", "pyyaml>=6"]
+dependencies = ["tomlkit>=0.12"]
 
 [project.optional-dependencies]
 desktop = ["pywebview>=5,<7"]

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """0.4.8 大文件 / 批量导入 + 子会话：超过 200 MB 的文件能导；选文件夹；17 个一批（后台、进度、一个坏的不影响别的、取消、一笔撤回）；
-内存有上限（子进程里量峰值）；导出原始 jsonl / md / html 带着子代理会话，导回来层级还在（Claude Code、Codex）；标题不加「（导入）」；
+内存有上限（子进程里量峰值）；导出原始 jsonl / md / html 带着子代理会话，导回来层级还在；标题不加「（导入）」；
 分块上传接口；桌面版选文件 / 文件夹对话框（假的 webview）；页面 / 英文。全在临时目录、假数据。"""
 import json, os, subprocess, sys, tempfile, threading, time, types, urllib.request, urllib.parse, re
 from pathlib import Path
@@ -172,25 +172,7 @@ for fmt in ("md", "html"):
     ok(im["made"][0]["title"] == "有子代理的会话", f"{fmt}: title kept")
     S.undo(im["op"])
 
-# ---------- 5. Codex 主线程 + 子代理线程 ----------
-from codex_fixture import rollout
-ch = T / "home" / ".codex"
-pf, ptid = rollout(ch, "/work/shop", title="主线程")
-cf, ctid = rollout(ch, "/work/shop", title="子代理线程", thread_source=None)
-L = cf.read_text(encoding="utf-8").splitlines(); h = json.loads(L[0])
-h["payload"]["source"] = {"subagent": {"thread_spawn": {"parent_thread_id": ptid, "depth": 1}}}
-cf.write_text("\n".join([json.dumps(h, ensure_ascii=False)] + L[1:]) + "\n", encoding="utf-8")
-S.invalidate()
-ex = S.export("codex", ptid, "jsonl")
-ok(ex.get("subs") == 1, f"Codex raw export bundles its subagent thread ({ex.get('subs')})")
-rows = BI.scan([ex["path"], str(cf)])["rows"]
-ok(len(rows) == 1 and rows[0]["agent"] == "codex" and rows[0]["subs"] == 1, "Codex: preview main + 1 subagent, child rollout grouped")
-im = EX.import_files([ex["path"]], desktop=False, dry=False)
-nf = Path(im["made"][0]["file"]); subs = list((nf.parent / nf.stem / "subagents").glob("agent-*.jsonl"))
-ok(im["made"][0]["subs"] == 1 and len(subs) == 1 and all(r["isSidechain"] and r["sessionId"] == nf.stem for r in recs(subs[0])), "Codex subagent thread → Claude Code subagent file under the new session")
-S.undo(im["op"])
-
-# ---------- 6. 接口：分块上传 / scan / start / job / cancel ----------
+# ---------- 5. 接口：分块上传 / scan / start / job / cancel ----------
 from http.server import ThreadingHTTPServer
 srv = ThreadingHTTPServer(("127.0.0.1", 0), ui.H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -232,7 +214,7 @@ ok(call("/api/import/cancel", {"id": "nope"})["ok"] is False, "API cancel of an 
 S.undo(st["result"]["op"])
 srv.shutdown()
 
-# ---------- 7. 桌面版：系统对话框（假的 webview） ----------
+# ---------- 6. 桌面版：系统对话框（假的 webview） ----------
 calls = []
 class W:
     def create_file_dialog(self, kind, **kw):
@@ -248,7 +230,7 @@ calls.clear(); api.pick_import_files(); ok(calls[-1][0] == 10, "desktop: older p
 ok(not [a for a in dir(api) if not a.startswith("_") and a not in ("open_browser", "open_url", "pick_import_files", "pick_import_folder")], "desktop: no extra attributes exposed to the page")
 del sys.modules["webview"]
 
-# ---------- 8. 页面 / 英文 ----------
+# ---------- 7. 页面 / 英文 ----------
 page = (ROOT / "cc_sessionsync" / "index.html").read_text(encoding="utf-8")
 ok("pick_import_files" in page and "pick_import_folder" in page and "/api/import/upload" in page and "/api/import/start" in page, "page uses native dialogs, chunked upload, background job")
 ok("200 * 1024 * 1024" not in page and "b64Bytes" not in page and "f.text()" not in page, "page no longer reads whole files / has a 200 MB limit")

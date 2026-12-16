@@ -35,7 +35,7 @@ by = {i["id"]: i for i in r["items"]}
 ok(all(i["status"] in ("pass", "warn", "fail") and i["name"] for i in r["items"]), "selfcheck items have pass/warn/fail")
 ok(by["install"]["status"] == "pass" and by["home"]["status"] == "pass", "install + data dir writable pass")
 ok("keystore" not in by and not any(i["id"].startswith(("route", "card-")) for i in r["items"]), "0.3.5: no keystore / route / card checks (供应商 removed)")
-ok(by["claude-found"]["status"] == "pass" and by["codex-found"]["status"] == "pass" and by["claude-projects"]["status"] == "pass", "Claude / Codex found + data dirs readable")
+ok(by["claude-found"]["status"] == "pass" and by["claude-projects"]["status"] == "pass" and not any("codex" in i for i in by), "Claude found + data dir readable, no checks for other apps")
 ok(selfcheck.last()["time"] == r["time"] and "自检" in selfcheck.text(r), "selfcheck saved + text report")
 os.environ["CC_SESSIONSYNC_UPDATE_URL"] = BASE + "/release"
 ok({i["id"]: i for i in selfcheck.run(net=True)["items"]}["update"]["status"] == "pass", "update endpoint reachable (local fake)")
@@ -43,11 +43,11 @@ ok({i["id"]: i for i in selfcheck.run(net=True)["items"]}["update"]["status"] ==
 # 用量
 s1 = usage.scan(full=True)
 t = usage.summary({})["totals"]
-ok(t["n"] == 13 and t["cr"] > 0 and t["cw5"] > 0, f"usage: 13 requests from 6 Claude + 4 Codex logs, cache tokens counted ({t['n']})")
-ok(usage.scan()["added"] == 0 and usage.summary({})["totals"]["n"] == 13, "rescan adds nothing (incremental)")
+ok(t["n"] == 9 and t["cr"] > 0 and t["cw5"] > 0, f"usage: 9 requests from 6 Claude logs, cache tokens counted ({t['n']})")
+ok(usage.scan()["added"] == 0 and usage.summary({})["totals"]["n"] == 9, "rescan adds nothing (incremental)")
 f = next((H / ".claude/projects").rglob("*.jsonl")); line = f.read_text(encoding="utf-8").splitlines()[1]
 with open(f, "a", encoding="utf-8") as fh: fh.write(line + "\n")           # 同一条回复写了两遍（Claude Code 流式会这样）
-usage.scan(); ok(usage.summary({})["totals"]["n"] == 13, "duplicate message.id + requestId deduped (magpie style)")
+usage.scan(); ok(usage.summary({})["totals"]["n"] == 9, "duplicate message.id + requestId deduped (magpie style)")
 d = json.loads(line); d["message"]["id"] = "msg_unpriced"; d["requestId"] = "req_unpriced"; d["message"]["model"] = "my-private-model-x"
 with open(f, "a", encoding="utf-8") as fh: fh.write(json.dumps(d) + "\n")
 d2 = dict(d, requestId="req_imp"); d2["message"] = dict(d["message"], id="msg_imp", model="codex-import")
