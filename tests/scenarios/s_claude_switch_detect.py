@@ -223,5 +223,51 @@ P(any("等待 Claude 桌面端退出后再同步" in (e.get("title") or "") for 
 st = W.status()
 P(st.get("pending") and st.get("detect"), "status exposes pending + detect reasons")
 
+# ---------- 12) 提示只在真缺会话时出现；同步过 / 点了「知道了」就不再提示 ----------
+from cc_sessionsync import events as E, ui
+def pend(): return W.STATE.get("pending") or {}
+def setup(desk, cli, ts):
+    """两端先都在 A1，再分别换到 desk / cli；桌面端一直开着。返回换号之后的事件。"""
+    reset_watch(); W._need_at.clear(); E.reset()
+    (T / "desktop-running").unlink(missing_ok=True)
+    write_cli(A1, O1); login_desk(A1, O1, f"2026-12-0{ts}T01:00:00Z"); W.tick(now=t0, stable=0.1)
+    (T / "desktop-running").write_text("1")
+    if cli: write_cli(*cli)
+    if desk: login_desk(*desk, f"2026-12-0{ts}T02:00:00Z")
+    W.tick(now=t0 + 1, stable=0.1); W.tick(now=t0 + 4, stable=0.1)
+    return W.switch_tick(now=t0 + 5)
+def count(a, o): return len(list((root / a / o).glob("local_*.json")))
+# 两端换到同一个号：通知一次，说清是哪一端、差几个
+ev = setup((A2, O2), (A2, O2), 2)
+w = [e for e in ev if e.get("waiting")]
+P(len(w) == 1 and any(n in w[0]["title"] for n in W.NAMES.values()) and f"还差 {pend()['claude-desktop']['need']} 个会话" in w[0]["text"], f"both ends → same account: told once, with who + count {[e['title'] for e in ev]}")
+need = C.switch_need("desktop")
+P(need == pend()["claude-desktop"]["need"] == len(list((root / A1 / O1).glob("local_*.json"))) > 0 and count(A2, O2) == 0, f"switch_need counts without writing {need}")
+P(ui.tray_state(-1)["attention"] is True, "tray shows attention while waiting")
+# 点「知道了」：记住、不再提示；同一次换号一直安静，桌面端退出后照样补
+P(not W.mute("claude-desktop", "other/id") and W.mute("claude-desktop", pend()["claude-desktop"]["id"]) and W.mute("claude-cli"), "mute only matches the current switch")
+P(W.switch_tick(now=t0 + 80) == [] and pend()["claude-desktop"].get("muted") and ui.tray_state(-1)["attention"] is False, "muted: stays quiet, no tray attention")
+keep = json.loads(W._state_file().read_text(encoding="utf-8"))["pending"]
+P(all(v.get("muted") for v in keep.values()), "muted survives a restart")
+(T / "desktop-running").unlink()
+ev = W.switch_tick(now=t0 + 81)
+P(count(A2, O2) == need and any("已同步" in e["title"] for e in ev) and not pend(), "muted switch is still synced after Desktop quits")
+P(len([e for e in ev if e["kind"] == "auto-sync"]) == 1, "same account on both ends → reported once")
+# 新号不缺会话：桌面端开着也不提示（以前会一直挂着「等待退出」）
+ev = setup((A2, O2), None, 3)
+P(not ev and not pend() and W.STATE["handled"].get("claude-desktop"), f"nothing missing + Desktop open → no prompt {ev} {pend()}")
+# 缺会话、等着的时候手动同步过 → 马上撤掉
+for x in (root / A2 / O2).glob("local_*.json"): x.unlink()
+ev = setup((A2, O2), None, 4)
+P(pend().get("claude-desktop", {}).get("need") == need, "missing again → waiting")
+C.run(f"{A2}/{O2}", source="desktop")
+P(count(A2, O2) == need and not pend(), "manual sync clears the waiting prompt right away")
+# 等着的时候又登出了 → 撤掉，不会提示「切换为 未登录」
+for x in (root / A2 / O2).glob("local_*.json"): x.unlink()
+setup(None, (A2, O2), 5); P("claude-cli" in pend(), "CLI switch waiting")
+cj.write_text("{}", encoding="utf-8"); os.utime(cj, (_mtime_bump + 100, _mtime_bump + 100))
+W.tick(now=t0 + 60, stable=0.1); W.tick(now=t0 + 63, stable=0.1)
+P(W.switch_tick(now=t0 + 64) == [] and not pend(), f"logged out while waiting → dropped {pend()}")
+
 print("FAILS", fails)
 sys.exit(1 if fails else 0)

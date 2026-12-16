@@ -14,7 +14,8 @@
 - 防抖：默认 ~2.5s 内同一新 id 连续两次解析成功才确认（有候选时轮询加快到 ~1.5s）；两路 Claude 源已同 id 则立刻确认；
 - 来回抖（A→B→A）在确认前丢掉；半截 JSON 解析失败不更新指纹，下轮继续读（避免卡死）；
 - 登出（有号→空）与登录（空→有号）都算变化；首次见到某源只记基线不同步；
-- 桌面端开着写不了时 pending.phase=waiting_desktop，UI 明确「已检测到，在等桌面端退出」；
+- 桌面端开着写不了时先算新号还差几个会话：不差就算处理完，不提示；差才 pending.phase=waiting_desktop，UI 明确「已检测到，在等桌面端退出」；
+- 同步过（手动 / 自动）马上撤掉对应的 pending；提示条点了「知道了」记 muted，同一次换号不再提示，桌面端退出后照样补；
 - 只出打码标识；发事件；托盘按「通知」设置弹不弹。
 """
 from __future__ import annotations
@@ -223,20 +224,40 @@ def mark_handled(key: str | None = None, source: str | None = None) -> list[str]
             continue
         if (key and cur.get("id") in (key, "3p:" + key)) or (not key and source and {"desktop": "claude-desktop", "api": "claude-desktop", "cli": "claude-cli"}.get(source) == k):
             STATE.setdefault("handled", {})[k] = {"id": cur["id"], "at": time.time()}
+            if ((STATE.get("pending") or {}).get(k) or {}).get("id") == cur["id"]:      # 已经同步到这个号了，别再挂着「等待同步」
+                STATE["pending"].pop(k, None)
             out.append(k)
     if out:
         _save()
     return out
 
 
-def _nothing_to_sync(k: str) -> bool:
-    try:
-        from . import claude_sync
-        claude_sync.forget()
-        p = claude_sync.plan(source="cli" if k == "claude-cli" else claude_sync.default_source())
-        return bool(p.get("ok")) and not p.get("add") and not p.get("update")
-    except Exception:
+def mute(k: str, new_id: str | None = None) -> bool:
+    """提示条上点了「知道了」：这一次换号不再提示（重开程序也记得）；同步照做。又换了号会重新提示。"""
+    _load()
+    pd = (STATE.get("pending") or {}).get(k)
+    if not pd or (new_id is not None and pd.get("id") != new_id):
         return False
+    pd["muted"] = True
+    _save()
+    return True
+
+
+NEED_EVERY = 60.0                       # 等桌面端退出时，隔这么久重算一次还差几个会话
+_need_at: dict[str, tuple] = {}         # 来源 -> (哪一次换号, 什么时候算的, 差几个)
+
+
+def _need(k: str, pd: dict, now: float) -> int | None:
+    c, which = _need_at.get(k), (pd.get("id"), pd.get("at"))
+    if not c or c[0] != which or not 0 <= now - c[1] < NEED_EVERY:
+        from . import claude_sync
+        c = _need_at[k] = (which, now, claude_sync.switch_need("cli" if k == "claude-cli" else "desktop"))
+    return c[2]
+
+
+def _nothing_to_sync(k: str) -> bool:
+    from . import claude_sync
+    return claude_sync.switch_need("cli" if k == "claude-cli" else "desktop") == 0
 
 
 def _ts(x: str) -> float:
@@ -426,13 +447,21 @@ def switch_tick(now: float | None = None) -> list[dict]:
     now = now or time.time()
     out = []
     for k in list((STATE.get("pending") or {}).keys()):
-        pd = STATE["pending"][k]
+        pd = STATE["pending"].get(k)
+        if not pd:                                       # 两端是同一个号时，前一端处理完会一起撤掉
+            continue
         cur = STATE.get(k) or {}
-        if cur.get("id") != pd.get("id"):
-            pd.update(id=cur.get("id"), label=cur.get("label", pd.get("label")))
+        if not cur.get("id"):                            # 又登出了：没有要同步到的号
+            STATE["pending"].pop(k, None)
+            _save()
+            continue
+        if cur["id"] != pd.get("id"):
+            pd.update(id=cur["id"], label=cur.get("label", pd.get("label")))
+            for x in ("told", "muted", "need"):
+                pd.pop(x, None)
         who = NAMES[k]
         if not _auto_on():
-            STATE["pending"].pop(k)
+            STATE["pending"].pop(k, None)
             _save()
             out.append(events.add("account", f"检测到 {who} 账号已切换", f"{pd.get('old')} → {pd['label']}", {"page": "sync", "account_switch": k},
                                   who=k, old=pd.get("old"), new=pd["label"], new_id=pd["id"]))
@@ -441,25 +470,37 @@ def switch_tick(now: float | None = None) -> list[dict]:
         r = claude_sync.switch_sync("cli" if k == "claude-cli" else "desktop", now=now)
         if r["state"] == "wait":
             why = r.get("why") or "running"
+            need = pd.get("need") if pd.get("muted") else _need(k, pd, now) if why == "running" else None
+            if need == 0:                                # 新号本来就不缺（或已经补齐）：没什么可等的，不提示
+                STATE["pending"].pop(k, None)
+                STATE.setdefault("handled", {})[k] = {"id": pd["id"], "at": now}
+                STATE["notes"] = (STATE.get("notes", []) + [{"time": now, "who": k,
+                    "text": f"{pd.get('old')} → {pd['label']}：当前账号已经不缺会话，不提醒"}])[-10:]
+                _save()
+                _set_reason(k, "nothing_to_sync", label=pd.get("label"))
+                continue
             phase = "waiting_desktop" if why == "running" else "waiting_lock"
             pd["phase"] = phase
             pd["reason"] = phase
+            pd["need"] = need
             first_tell = not pd.get("told")
             if first_tell:
                 pd["told"] = now
+                o = (STATE["pending"].get(_other_claude(k)) or {})
+                first_tell = not (o.get("id") == pd["id"] and o.get("told"))      # 两端换到同一个号：只通知一次
             _save()
-            _set_reason(k, phase, label=pd.get("label"))
+            _set_reason(k, phase, label=pd.get("label"), need=need)
             # 每次 phase 变成 waiting_desktop 都保证 UI 能读到 pending；事件只发一次防刷屏
             if first_tell and why == "running":
-                out.append(events.add("auto-sync", f"已检测到账号切换为 {pd['label']}，等待 Claude 桌面端退出后再同步",
-                                      "账号切换已经认出；Claude 桌面端还开着，关掉后会自动把别的账号的会话同步过来（不是没检查到）",
+                out.append(events.add("auto-sync", f"已检测到 {who} 账号切换为 {pd['label']}，等待 Claude 桌面端退出后再同步",
+                                      (f"还差 {need} 个会话。" if need else "") + "Claude 桌面端还开着，退出后会自动补上",
                                       {"page": "sync"}, who=k, new=pd["label"], waiting="desktop"))
             elif first_tell:
-                out.append(events.add("auto-sync", f"已检测到账号切换为 {pd['label']}，等待同步锁释放",
+                out.append(events.add("auto-sync", f"已检测到 {who} 账号切换为 {pd['label']}，等待同步锁释放",
                                       "另一轮自动同步还在进行，稍后会继续",
                                       {"page": "sync"}, who=k, new=pd["label"], waiting="lock"))
             continue
-        STATE["pending"].pop(k)
+        STATE["pending"].pop(k, None)
         if r["state"] == "done":
             STATE.setdefault("handled", {})[k] = {"id": pd["id"], "at": now}
             n = r["added"]
