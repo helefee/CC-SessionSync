@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.1/cc_sessionsync-0.6.1-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.2/cc_sessionsync-0.6.2-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -39,6 +39,12 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   检查更新、诊断自检、退出。
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
+
+### 导入自检不再误报（0.6.2）
+
+- 以前导入任何会话，结果里都显示「自检提示」，其实会话是好的：自检还按老格式检查，新版 Claude Code 自己写的会话也过不了。
+- 现在按 Claude Code 自己的方式读：一条回复拆成几条记录、并行工具的结果挂在旁支上、停在工具调用上，这些都算正常。
+  真坏掉的（记录不是 JSON、会话号不对、记录链断了、图片坏了、缺字段等）照样会报。
 
 ### 换号提示不再反复出现（0.6.1）
 

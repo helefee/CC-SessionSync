@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.1/cc_sessionsync-0.6.1-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.2/cc_sessionsync-0.6.2-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,14 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## Import self-check no longer raises false alarms (0.6.2)
+
+- Every import used to report self-check warnings even though the session was fine: the check still followed the old format, so even
+  sessions written by current Claude Code failed it.
+- It now reads sessions the way Claude Code does: replies split over several records, parallel tool results on a side branch and sessions
+  that stop on a tool call all count as normal. Real damage (lines that aren't JSON, wrong session id, a broken record chain, broken
+  images, missing fields) is still reported.
 
 ## Account-switch prompt no longer nags (0.6.1)
 
