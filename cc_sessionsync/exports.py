@@ -29,6 +29,32 @@ RAW_MD = re.compile(r"<!--\s*ccss-raw:v1\s+(\{.*?\})\s*\n([A-Za-z0-9+/=\s]+?)\s*
 RAW_HTML = re.compile(r'<script type="application/json" id="ccss-raw">(.*?)</script>', re.S)
 SUB_MD = re.compile(r"<!--\s*ccss-sub:v1\s+(\{.*?\})\s*\n([A-Za-z0-9+/=\s]+?)\s*-->", re.S)       # 0.4.8：子会话的原始记录
 SUB_HTML = re.compile(r'<script type="application/json" class="ccss-sub">(.*?)</script>', re.S)
+PRIOR_MD = re.compile(r"<!--\s*ccss-prior:v1\s+(\{.*?\})\s*\n([A-Za-z0-9+/=\s]+?)\s*-->", re.S)       # 0.6.3：桌面端接续对话早先的几段
+PRIOR_HTML = re.compile(r'<script type="application/json" class="ccss-prior">(.*?)</script>', re.S)
+
+
+def read_priors(text: str, is_html: bool) -> list[tuple[str, bytes]]:
+    """导出的 .md / .html 里藏的早先那几段 → [(原会话号, 原始字节)]，老的在前。"""
+    out = []
+    for m in (PRIOR_HTML if is_html else PRIOR_MD).finditer(text):
+        if is_html:
+            j = json.loads(m.group(1).replace("<\\/", "</"))
+            raw = _unpack(j["data"], j["sha256"])
+        else:
+            j = json.loads(m.group(1))
+            raw = _unpack(m.group(2), j["sha256"])
+        if isinstance(j.get("id"), str) and re.fullmatch(r"[A-Za-z0-9-]{6,80}", j["id"]):
+            out.append((j.get("order", len(out)), j["id"], raw))
+    return [(i, r) for _, i, r in sorted(out, key=lambda x: x[0])]
+
+
+def _prior_payload(meta: dict) -> list[tuple[dict, bytes, str]]:
+    """meta["priors"]=[(原会话号, 文件)] → [(头, 原始字节, 压缩后的 base64)]，老的在前。"""
+    out = []
+    for i, (psid, f) in enumerate(meta.get("priors") or []):
+        b = Path(f).read_bytes()
+        out.append(({"id": psid, "order": i, "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}, b, _pack(b)))
+    return out
 
 
 def _kids_payload(meta: dict) -> list[tuple[dict, str]]:
@@ -92,16 +118,27 @@ def to_md(raw: bytes, meta: dict) -> str:
         if tools:
             out.extend(["<details><summary>工具调用 ×%d</summary>" % len(tools), "", "```"] + tools + ["```", "", "</details>", ""])
             tools.clear()
-    for e in es:
-        if e["role"] == "tool":
-            tools.append(e["text"])
-            continue
+
+    def msgs(es):
+        for e in es:
+            if e["role"] == "tool":
+                tools.append(e["text"])
+                continue
+            flush()
+            out.extend([f"### {ROLE[e['role']]}" + (f" · {_when(e.get('ts'))}" if e.get("ts") else ""), "", e["text"].rstrip(), ""])
         flush()
-        out += [f"### {ROLE[e['role']]}" + (f" · {_when(e.get('ts'))}" if e.get("ts") else ""), "", e["text"].rstrip(), ""]
-    flush()
+    pri = _prior_payload(meta)
+    for i, (h, praw, _b) in enumerate(pri):                    # 0.6.3：桌面端接续对话，早先的几段在前
+        out.extend([f"## 早先的对话 · 第 {i + 1} 段（共 {len(pri)} 段）", ""])
+        msgs(S.parse_bytes(praw))
+    if pri:
+        out.extend(["## 接着的对话", ""])
+    msgs(es)
     head = json.dumps({"agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw)}, ensure_ascii=False)
     b64 = _pack(raw)
     out += ["", f"<!-- ccss-raw:v1 {head}", "\n".join(b64[i:i + 100] for i in range(0, len(b64), 100)), "-->", ""]
+    for h, _r, b in pri:
+        out += [f"<!-- ccss-prior:v1 {json.dumps(h, ensure_ascii=False)}", "\n".join(b[i:i + 100] for i in range(0, len(b), 100)), "-->", ""]
     for h, b in _kids_payload(meta):                           # 0.4.8：子会话也带上
         out += [f"<!-- ccss-sub:v1 {json.dumps(h, ensure_ascii=False)}", "\n".join(b[i:i + 100] for i in range(0, len(b), 100)), "-->", ""]
     return "\n".join(out)
@@ -132,7 +169,7 @@ CSS = """
 :root{--bg:#faf9f7;--fg:#22201c;--dim:#7a756d;--card:#fff;--line:#e8e4dd;--acc:#c96442;--user:#f3ece4;--code:#f4f2ee}
 @media (prefers-color-scheme:dark){:root{--bg:#1d1c1a;--fg:#ece9e4;--dim:#9b958b;--card:#262522;--line:#37352f;--acc:#e0805c;--user:#3a302a;--code:#2d2b27}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 20px 80px}h1{font-size:22px;margin:0 0 4px}.meta{color:var(--dim);font-size:13px;margin-bottom:24px}
+main{max-width:860px;margin:0 auto;padding:32px 20px 80px}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;color:var(--dim);margin:28px 0 8px;border-top:1px solid var(--line);padding-top:14px}.meta{color:var(--dim);font-size:13px;margin-bottom:24px}
 .m{margin:14px 0;display:flex;flex-direction:column}.m .who{font-size:12px;color:var(--dim);margin-bottom:4px}
 .m .b{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;max-width:100%;overflow-wrap:anywhere}
 .m.user{align-items:flex-end}.m.user .b{background:var(--user);border-color:transparent;max-width:85%}
@@ -153,14 +190,23 @@ def to_html(raw: bytes, meta: dict) -> str:
         if tools:
             body.append(f'<details><summary>工具调用 ×{len(tools)}</summary><pre><code>{H.escape(chr(10).join(tools))}</code></pre></details>')
             tools.clear()
-    for e in es:
-        if e["role"] == "tool":
-            tools.append(e["text"])
-            continue
+
+    def msgs(es):
+        for e in es:
+            if e["role"] == "tool":
+                tools.append(e["text"])
+                continue
+            flush()
+            body.append(f'<div class="m {e["role"]}"><div class="who">{ROLE[e["role"]]}'
+                        f'{" · " + _when(e.get("ts")) if e.get("ts") else ""}</div><div class="b">{_render(e["text"])}</div></div>')
         flush()
-        body.append(f'<div class="m {e["role"]}"><div class="who">{ROLE[e["role"]]}'
-                    f'{" · " + _when(e.get("ts")) if e.get("ts") else ""}</div><div class="b">{_render(e["text"])}</div></div>')
-    flush()
+    pri = _prior_payload(meta)
+    for i, (h, praw, _b) in enumerate(pri):                    # 0.6.3：桌面端接续对话，早先的几段在前
+        body.append(f'<h2>早先的对话 · 第 {i + 1} 段（共 {len(pri)} 段）</h2>')
+        msgs(S.parse_bytes(praw))
+    if pri:
+        body.append('<h2>接着的对话</h2>')
+    msgs(es)
     raw_json = json.dumps({"v": 1, "agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw), "title": title,
                            "cwd": meta.get("cwd"), "data": _pack(raw)}, ensure_ascii=False).replace("</", "<\\/")
     return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -170,6 +216,7 @@ def to_html(raw: bytes, meta: dict) -> str:
             + "".join(body) +
             f'<footer>CC Session Sync {__version__} 导出 · 文件里带着原始记录，能用 CC Session Sync 原样导回去</footer></main>'
             f'<script type="application/json" id="ccss-raw">{raw_json}</script>'
+            + "".join('<script type="application/json" class="ccss-prior">' + json.dumps(dict(h, v=1, data=b), ensure_ascii=False).replace("</", "<\\/") + '</script>' for h, _r, b in pri)
             + "".join('<script type="application/json" class="ccss-sub">' + json.dumps(dict(h, data=b), ensure_ascii=False).replace("</", "<\\/") + '</script>' for h, b in _kids_payload(meta))
             + '</body></html>')
 
@@ -200,6 +247,9 @@ def export_many(items: list[dict], fmt: str = "md", label: str = "") -> dict:
                 meta = {"id": sid, "title": m.get("title"), "cwd": m.get("cwd")}
                 from . import bundle
                 meta["kids"] = bundle.children(sid, f)          # 0.4.8：子代理会话一起带上
+                meta["priors"] = bundle.prior_parts(sid)        # 0.6.3：桌面端接续对话早先的几段，连同它们的子代理
+                for psid, pf in meta["priors"]:
+                    meta["kids"] += [(kf, f"{bundle.PRIOR}{psid}/{rel}") for kf, rel in bundle.children(psid, pf)]
             text = to_md(raw, meta) if fmt == "md" else to_html(raw, meta)
             p = out_dir / f"{stamp}-{_safe(meta.get('title') or sid)}-{sid[:8]}.{fmt}"
             p.write_text(text, encoding="utf-8", newline="\n")
@@ -367,7 +417,8 @@ def parse_file(path: str) -> dict:
         raw = _records_from_turns(turns, cwd or str(Path.home()), title)
     es = S.parse_bytes(raw)
     kids = read_kids(text, is_html) if how == "lossless" else []     # 0.4.8：带着的子会话
-    return {"how": how, "agent": AGENT, "raw": raw, "title": title or p.stem, "cwd": cwd, "file": str(p),
+    priors = read_priors(text, is_html) if how == "lossless" else []   # 0.6.3：桌面端接续对话早先的几段
+    return {"how": how, "priors": priors, "prior": len(priors), "agent": AGENT, "raw": raw, "title": title or p.stem, "cwd": cwd, "file": str(p),
             "messages": sum(1 for e in es if e["role"] != "tool"), "sid": (j or {}).get("id") if how == "lossless" else None,
             "kids": kids, "subs": sum(1 for _, r in kids if r.endswith(".jsonl") and r.startswith("subagents/")), "type": "main",
             "preview": [dict(e, text=e["text"][:600]) for e in es[:12]], "size": len(raw)}
