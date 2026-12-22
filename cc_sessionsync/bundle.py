@@ -10,6 +10,10 @@ Claude Code 把子代理（Task / Agent 工具）的记录放在主会话旁边�
 「导出原始 jsonl」：主文件照旧是一个 .jsonl（别的工具也能直接用）；有子会话的，旁边多一个同名文件夹
   <导出文件名>.ccss/  ←  manifest.json（ccss-bundle/1：类型 main/subagent、主会话号、agentId、标题、工作目录）+ 子会话文件（相对路径不变）
 .md / .html 导出：子会话的原始记录也藏在文件里（ccss-sub:v1 块），一样能无损导回来。
+0.6.3：桌面端的「接续」对话（登记里 priorCliSessionIds，老的在前）：早先的记录文件也一起导出——
+  .jsonl 放在 <导出文件>.ccss/prior/<会话号>.jsonl（它旁边的子代理等放在 prior/<会话号>/ 下），manifest 里 prior 列出顺序；
+  .md / .html 藏在 ccss-prior:v1 块里（它的子代理是路径带 prior/<会话号>/ 前缀的 ccss-sub 块）。
+  导入：早先的几段各写成一个新会话，当前这段的「派生自」改指新的会话号，桌面端登记里 priorCliSessionIds 也是新的。
 导入：子会话写到新会话的 <新会话号>/subagents/ 下，sessionId 统一换成新会话号，agentId 不动（主会话里的 agentId 也不动），
 Claude Code 里照样是「主会话 + 子代理」的层级。批量 / 文件夹导入时，子会话文件归到它的主会话下，不会被当成单独的会话导入。
 """
@@ -93,21 +97,65 @@ def manifest(sid: str, kids: list[tuple[Path, str]], title: str | None, cwd: str
             "children": subs, "files": extra}
 
 
+# ---------- 0.6.3：桌面端的接续对话 ----------
+
+PRIOR = "prior/"
+
+
+def prior_parts(sid: str) -> list[tuple[str, Path]]:
+    """桌面端登记里这个对话早先的记录文件（priorCliSessionIds，老的在前）→ [(会话号, 文件)]；已经被清理掉的跳过。"""
+    from . import sessions as S
+    try:
+        regs = S._claude_registry().get(sid) or []
+    except Exception:
+        return []
+    ids: list[str] = []
+    for r in sorted(regs, key=lambda r: -len(r["data"].get("priorCliSessionIds") or [])):
+        for x in r["data"].get("priorCliSessionIds") or []:
+            if isinstance(x, str) and x and x != sid and x not in ids:
+                ids.append(x)
+    out = []
+    for x in ids:
+        f = S.claude_file(x)
+        if f:
+            out.append((x, f))
+    return out
+
+
+def split_prior(kids: list) -> tuple[list, dict[str, list]]:
+    """带回来的文件里，prior/<会话号>/… 是早先那几段的子代理等：分出来 → (当前这段的, {会话号: [(源, 相对路径)]})"""
+    mine, pri = [], {}
+    for src, rel in kids:
+        if rel.startswith(PRIOR):
+            psid, _, rest = rel[len(PRIOR):].partition("/")
+            if rest:
+                pri.setdefault(psid, []).append((src, rest))
+            continue
+        mine.append((src, rel))
+    return mine, pri
+
+
 # ---------- 导出 ----------
 
 def export_sidecar(sid: str, main: Path, out: Path, title: str | None = None, cwd: str | None = None) -> dict | None:
-    """有子会话就在导出文件旁边建 <导出文件>.ccss/ 文件夹；没有就什么也不做。"""
+    """有子会话、或者是桌面端的接续对话，就在导出文件旁边建 <导出文件>.ccss/ 文件夹；都没有就什么也不做。"""
     kids = children(sid, main)
-    if not kids:
+    priors = prior_parts(sid)
+    if not kids and not priors:
         return None
     d = sidecar_dir(out)
-    for f, rel in kids:
+    files = list(kids)
+    for psid, pf in priors:
+        files.append((pf, f"{PRIOR}{psid}.jsonl"))
+        files += [(f, f"{PRIOR}{psid}/{rel}") for f, rel in children(psid, pf)]
+    for f, rel in files:
         t = d / rel
         t.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, t)
     man = manifest(sid, kids, title, cwd, out.name)
+    man["prior"] = [{"id": psid, "file": f"{PRIOR}{psid}.jsonl"} for psid, _ in priors]
     (d / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"dir": str(d), "subs": len(man["children"]), "files": len(kids)}
+    return {"dir": str(d), "subs": len(man["children"]), "files": len(files), "prior": len(priors)}
 
 
 # ---------- 导入：一个主文件带了哪些子会话 ----------
@@ -120,13 +168,19 @@ def find(p: Path, sid: str | None) -> dict:
         try:
             man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
         except Exception:
-            man = manifest(sid or "", kids, None, None, p.name)
-        return {"kids": kids, "children": man.get("children") or [], "where": d.name}
+            man = manifest(sid or "", [k for k in kids if not k[1].startswith(PRIOR)], None, None, p.name)
+        prior = []                                             # 0.6.3：早先那几段，按 manifest 的顺序（老的在前）
+        for e in man.get("prior") or []:
+            rel = e.get("file") or ""
+            if isinstance(e.get("id"), str) and rel.startswith(PRIOR) and ".." not in rel and (d / rel).is_file():
+                prior.append((e["id"], d / rel))
+        kids = [k for k in kids if not any(k[1] == f"{PRIOR}{ps}.jsonl" for ps, _ in prior)]
+        return {"kids": kids, "children": man.get("children") or [], "where": d.name, "prior": prior}
     if sid and p.stem == sid:               # 直接从 Claude Code 的项目目录里选的原始文件
         kids = claude_children(p, sid)
         if kids:
-            return {"kids": kids, "children": manifest(sid, kids, None, None, p.name)["children"], "where": sid}
-    return {"kids": [], "children": [], "where": None}
+            return {"kids": kids, "children": manifest(sid, kids, None, None, p.name)["children"], "where": sid, "prior": []}
+    return {"kids": [], "children": [], "where": None, "prior": []}
 
 
 def rewrite_line(ln: bytes, old: str | None, new: str) -> bytes:

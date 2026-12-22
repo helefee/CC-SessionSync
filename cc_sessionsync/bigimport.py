@@ -111,6 +111,7 @@ def _relation(p: Path, row: dict) -> dict:
     from . import bundle
     row.pop("kids", None)
     if kind(p.name) in ("md", "html"):
+        row.pop("priors", None)
         row.update(type="main", subs=row.get("subs") or 0)
         return row
     o = bundle._first_obj(p)
@@ -118,7 +119,7 @@ def _relation(p: Path, row: dict) -> dict:
     if o.get("isSidechain") and o.get("agentId"):
         return dict(row, type="subagent", parent=sid, agentId=o["agentId"], subs=0)
     f = bundle.find(p, sid)
-    return dict(row, type="main", sid=sid, subs=len(f["children"]), children=f["children"][:200], sidecar=f["where"])
+    return dict(row, type="main", sid=sid, subs=len(f["children"]), children=f["children"][:200], sidecar=f["where"], prior=len(f.get("prior") or []))
 
 
 def scan_one(path: str) -> dict:
@@ -212,8 +213,10 @@ def count(path: str) -> dict:
 
 # ---------- 写 ----------
 
-def _copy_claude(src: Path, dst: Path, new_sid: str, title_fn, tick, stop) -> dict:
-    """Claude Code 会话流式复制：换 sessionId、去掉老标题、末尾加新标题。原样字节能不动就不动。→ {title, cwd}"""
+def _copy_claude(src: Path, dst: Path, new_sid: str, title_fn, tick, stop, remap: dict | None = None) -> dict:
+    """Claude Code 会话流式复制：换 sessionId、去掉老标题、末尾加新标题。原样字节能不动就不动。→ {title, cwd}
+    0.6.3：remap（早先几段 旧会话号→新会话号）：「派生自」记录里的会话号跟着换。"""
+    from . import timeline as TL
     old, old_pat, new_pat = None, None, None
     seen_title = cwd = first = None
     tmp = dst.with_name(dst.name + ".ccss-tmp")
@@ -231,7 +234,7 @@ def _copy_claude(src: Path, dst: Path, new_sid: str, title_fn, tick, stop) -> di
                 s = ln.strip()
                 if not s:
                     continue
-                if old_pat and s.count(old_pat) == 1 and b'"custom-title"' not in s and b'"summary"' not in s:
+                if old_pat and s.count(old_pat) == 1 and b'"custom-title"' not in s and b'"summary"' not in s and not (remap and b'"derived-from"' in s):
                     fo.write(s.replace(old_pat, new_pat) + b"\n")    # 快路：只换会话号，其余字节原样
                     if first is None and b'"type":"user"' in s:
                         try:
@@ -252,6 +255,7 @@ def _copy_claude(src: Path, dst: Path, new_sid: str, title_fn, tick, stop) -> di
                         continue                               # 老标题不要了，最后加新的
                     if t == "summary" and j.get("summary") and not seen_title:
                         seen_title = j["summary"]
+                    TL.remap_derived(j, remap)
                     if isinstance(j.get("sessionId"), str):
                         if old is None:
                             old = j["sessionId"]
@@ -275,9 +279,33 @@ def _copy_claude(src: Path, dst: Path, new_sid: str, title_fn, tick, stop) -> di
     return {"title": title, "cwd": cwd, "old": old}
 
 
+def _write_priors(parts: list, c: str, led: dict, stop) -> tuple[dict, list]:
+    """0.6.3：桌面端接续对话早先的几段，各写成一个新会话（不单独在桌面端登记），连同它们的子代理。
+    parts：[(原会话号, Path 或 bytes, 子代理[(源, 相对路径)])]，老的在前。→ (旧→新, 新会话号按顺序)"""
+    from . import bundle, timeline as TL, exports as EX
+    remap, new_ids = {}, []
+    for old, src, kids in parts:
+        if stop():
+            raise Cancelled()
+        if isinstance(src, (bytes, bytearray)):
+            title = EX._jsonl_meta(bytes(src), S.parse_bytes(bytes(src)))[0] or "早先的对话"
+            r = TL.write_claude_session(bytes(src), title, c, led, False, remap)
+            nid, f = r["id"], Path(r["file"])
+        else:
+            nid = str(uuid.uuid4())
+            f = S.claude_home() / "projects" / TL.project_slug(c) / f"{nid}.jsonl"
+            led["steps"].append({"t": "created", "path": str(f)})
+            _copy_claude(src, f, nid, lambda t: t or "早先的对话", lambda n: None, stop, remap)
+        bundle.write_claude_kids(kids, old, nid, f.parent / nid, led, stop)
+        remap[old] = nid
+        new_ids.append(nid)
+    return remap, new_ids
+
+
 def _kids_for(p: Path, row: dict, old_sid: str | None) -> list:
     from . import bundle
     kids = list(bundle.find(p, old_sid)["kids"]) if old_sid or kind(p.name) == "jsonl" else []
+    kids = bundle.split_prior(kids)[0]
     have = {r for _, r in kids}
     for f in row.get("attach") or []:                          # 同一批里单独选上的子会话文件
         rel = "subagents/" + Path(f).name
@@ -308,8 +336,11 @@ def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path
             c = TL.norm_cwd(count(str(p))["cwd"]) or None
         c = c or str(Path.home())
         f = S.claude_home() / "projects" / TL.project_slug(c) / f"{sid}.jsonl"
+        fd = bundle.find(p, row.get("sid") or bundle._first_obj(p).get("sessionId"))
+        pk = bundle.split_prior(fd["kids"])[1]
+        remap, prior = _write_priors([(ps, pf, pk.get(ps, [])) for ps, pf in fd.get("prior") or []], c, led, stop)
         led["steps"].append({"t": "created", "path": str(f)})   # 先记账：写到一半断电也能撤
-        r = _copy_claude(p, f, sid, lambda t: t or row.get("title") or p.name.split(".")[0], tick, stop)
+        r = _copy_claude(p, f, sid, lambda t: t or row.get("title") or p.name.split(".")[0], tick, stop, remap)
         old = r.get("old") or row.get("sid")
         subs = bundle.write_claude_kids(_kids_for(p, row, old), old, sid, f.parent / sid, led, stop)
         if f.stat().st_size <= STORE_MAX:
@@ -323,17 +354,20 @@ def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path
                 pass
         res = {"id": sid, "file": str(f), "cwd": c, "title": r["title"], "resume": TL.resume_cmd(c, sid)}
         if desktop:
-            led.setdefault("regs", []).append({"sid": sid, "cwd": c, "title": r["title"], "mtime": time.time()})
+            led.setdefault("regs", []).append(dict({"sid": sid, "cwd": c, "title": r["title"], "mtime": time.time()}, **({"prior": prior} if prior else {})))
             res["desktop"] = "pending"
-        return dict(res, how="lossless", agent_from="claude", subs=subs)
+        return dict(res, how="lossless", agent_from="claude", subs=subs, prior=len(prior))
     if stop():
         raise Cancelled()
     r = EX.parse_file(str(p))
     tick(p.stat().st_size // 2)
-    res = TL.write_claude_session(r["raw"], r["title"], cwd or r.get("cwd"), led, desktop)
-    subs = bundle.write_claude_kids(r.get("kids") or [], r.get("sid"), res["id"], Path(res["file"]).parent / res["id"], led, stop)
+    mine, pk = bundle.split_prior(r.get("kids") or [])
+    c = TL.norm_cwd(cwd or r.get("cwd")) or str(Path.home())
+    remap, prior = _write_priors([(ps, raw, pk.get(ps, [])) for ps, raw in r.get("priors") or []], c, led, stop)
+    res = TL.write_claude_session(r["raw"], r["title"], c, led, desktop, remap, prior)
+    subs = bundle.write_claude_kids(mine, r.get("sid"), res["id"], Path(res["file"]).parent / res["id"], led, stop)
     tick(p.stat().st_size)
-    return dict(res, how=r["how"], agent_from="claude", subs=subs)
+    return dict(res, how=r["how"], agent_from="claude", subs=subs, prior=len(prior))
 
 
 def _check(f: str) -> dict:

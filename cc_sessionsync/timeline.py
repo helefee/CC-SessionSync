@@ -98,7 +98,7 @@ def _desktop_target() -> dict | None:
     return next((f for f in fs if f["key"] == key), None) or fs[0]
 
 
-def _desktop_entry(tdir: Path, cli_sid: str, cwd: str, title: str, mtime: float) -> dict:
+def _desktop_entry(tdir: Path, cli_sid: str, cwd: str, title: str, mtime: float, prior: list | None = None) -> dict:
     """桌面端会话列表里的一条新登记；模型等设置照抄最近那个会话的。"""
     tmpl = {}
     try:
@@ -107,9 +107,12 @@ def _desktop_entry(tdir: Path, cli_sid: str, cwd: str, title: str, mtime: float)
     except (OSError, ValueError):
         pass
     ms = int(mtime * 1000)
-    return {**{k: tmpl[k] for k in KEEP_KEYS if k in tmpl}, "sessionId": f"local_{uuid.uuid4()}", "cliSessionId": cli_sid,
-            "cwd": cwd, "originCwd": cwd, "lastActivityAt": ms, "lastFocusedAt": ms, "createdAt": ms, "isArchived": False,
-            "title": title, "titleSource": "user"}
+    e = {**{k: tmpl[k] for k in KEEP_KEYS if k in tmpl}, "sessionId": f"local_{uuid.uuid4()}", "cliSessionId": cli_sid,
+         "cwd": cwd, "originCwd": cwd, "lastActivityAt": ms, "lastFocusedAt": ms, "createdAt": ms, "isArchived": False,
+         "title": title, "titleSource": "user"}
+    if prior:                                                  # 0.6.3：接续对话早先的几段（老的在前），桌面端会接起来显示
+        e["priorCliSessionIds"] = list(prior)
+    return e
 
 
 def resume_cmd(cwd: str, sid: str) -> str:
@@ -119,7 +122,15 @@ def resume_cmd(cwd: str, sid: str) -> str:
 
 # ---------- 写 ----------
 
-def _claude_records_from(data: bytes, new_sid: str, title: str) -> tuple[list[str], str | None]:
+def remap_derived(j: dict, remap: dict | None) -> None:
+    """0.6.3：「派生自」记录里指向一起导入的早先几段的会话号，换成它们的新会话号。"""
+    if remap and j.get("type") == "derived-from" and isinstance(j.get("sessions"), list):
+        for s in j["sessions"]:
+            if isinstance(s, dict) and s.get("id") in remap:
+                s["id"] = remap[s["id"]]
+
+
+def _claude_records_from(data: bytes, new_sid: str, title: str, remap: dict | None = None) -> tuple[list[str], str | None]:
     """→ (jsonl 各行, 工作目录)：换会话号、换标题，其余原样。"""
     lines, cwd = [], None
     for line in data.decode("utf-8", "replace").splitlines():
@@ -136,15 +147,18 @@ def _claude_records_from(data: bytes, new_sid: str, title: str) -> tuple[list[st
                 j["sessionId"] = new_sid
             if j.get("type") == "custom-title":
                 continue                                       # 老标题不要了，下面加新的
+            remap_derived(j, remap)
         lines.append(json.dumps(j, ensure_ascii=False))
     lines.append(json.dumps({"type": "custom-title", "customTitle": title, "sessionId": new_sid}, ensure_ascii=False))
     return lines, cwd
 
 
-def write_claude_session(data: bytes, title: str, cwd: str | None, led: dict, desktop: bool = True) -> dict:
-    """写一个新的 Claude Code 会话；desktop=True 时在当前账号的桌面端列表登记（开着就排队）。"""
+def write_claude_session(data: bytes, title: str, cwd: str | None, led: dict, desktop: bool = True,
+                         remap: dict | None = None, prior: list | None = None) -> dict:
+    """写一个新的 Claude Code 会话；desktop=True 时在当前账号的桌面端列表登记（开着就排队）。
+    0.6.3：remap = 早先几段 旧会话号→新会话号；prior = 登记里的 priorCliSessionIds（新的会话号，老的在前）。"""
     sid = str(uuid.uuid4())
-    lines, cwd2 = _claude_records_from(data, sid, title)
+    lines, cwd2 = _claude_records_from(data, sid, title, remap)
     cwd = norm_cwd(cwd or cwd2) or str(Path.home())
     f = S.claude_home() / "projects" / project_slug(cwd) / f"{sid}.jsonl"
     S._atomic(f, ("\n".join(lines) + "\n").encode("utf-8"))
@@ -160,6 +174,8 @@ def write_claude_session(data: bytes, title: str, cwd: str | None, led: dict, de
     res = {"id": sid, "file": str(f), "cwd": cwd, "title": title, "resume": resume_cmd(cwd, sid)}
     if desktop:
         reg = {"sid": sid, "cwd": cwd, "title": title, "mtime": time.time()}
+        if prior:
+            reg["prior"] = list(prior)
         led.setdefault("regs", []).append(reg)
         res["desktop"] = "pending"
     return res
@@ -175,7 +191,7 @@ def register_desktop(op: str, regs: list[dict]) -> dict:
     tdir = Path(t["path"])
     done = []
     for r in regs:
-        e = _desktop_entry(tdir, r["sid"], r["cwd"], r["title"], r["mtime"])
+        e = _desktop_entry(tdir, r["sid"], r["cwd"], r["title"], r["mtime"], r.get("prior"))
         p = tdir / f"{e['sessionId']}.json"
         S._atomic(p, json.dumps(e, ensure_ascii=False, indent=1).encode("utf-8"))
         led["steps"].append({"t": "created", "path": str(p)})
