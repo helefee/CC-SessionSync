@@ -99,6 +99,149 @@ def _when(ts) -> str:
 
 
 ROLE = {"user": "你", "assistant": "Claude", "tool": "工具"}
+SUB_ROLE = {"user": "交给子代理的任务", "assistant": "子代理"}
+SUB_DEPTH = 3                    # 子代理里再派子代理，最多展开这么多层
+
+
+# ---------- 0.6.5：导出的阅读部分带上思考、工具的输入和结果、子代理的对话 ----------
+
+def _kid_map(meta: dict, prefix: str = "") -> dict[str, Path]:
+    """meta["kids"] 里属于某一段的文件 → {相对这一段的路径: 文件}；prefix 是早先那几段的 prior/<会话号>/。"""
+    out = {}
+    for f, rel in meta.get("kids") or []:
+        if prefix and rel.startswith(prefix):
+            out[rel[len(prefix):]] = Path(f)
+        elif not prefix and not rel.startswith("prior/"):
+            out[rel] = Path(f)
+    return out
+
+
+def _rich(raw: bytes, kids: dict[str, Path], depth: int = 0) -> list[dict]:
+    """原始记录 → 显示用的条目（chatview 的结构：你的话 / 回复全文、思考、工具调用带结果），子代理调用接上它自己的对话。"""
+    from . import chatview as CV
+    A = CV._Acc(10 ** 9)
+    for line in raw.splitlines():
+        try:
+            d = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(d, dict):
+            CV._claude_line(d, A, depth > 0, tmax=None)
+    es = list(A.es)
+    metas = {}
+    for rel, f in kids.items():
+        m = re.fullmatch(r"subagents/agent-([A-Za-z0-9_-]+)\.meta\.json", rel)
+        if m:
+            try:
+                j = json.loads(f.read_text(encoding="utf-8"))
+                if isinstance(j, dict) and j.get("description"):
+                    metas.setdefault(j["description"], m.group(1))
+            except Exception:
+                pass
+    for e in es:
+        aid = e.pop("agent_id", None)
+        if e.get("role") != "tool" or "sub" not in e:
+            continue
+        aid = aid or metas.get(e["sub"].get("desc") or "\0")
+        f = kids.get(f"subagents/agent-{aid}.jsonl") if aid else None
+        if f and depth < SUB_DEPTH:
+            try:
+                e["sub"]["entries"] = _rich(f.read_bytes(), kids, depth + 1)
+            except OSError:
+                pass
+    return es
+
+
+def _runs(es: list[dict]):
+    """条目 → 段落：("msg", 条目) / ("think", 条目) / ("tools", [连着的工具调用])。"""
+    tools: list[dict] = []
+    for e in es:
+        if e["role"] == "tool":
+            tools.append(e)
+            continue
+        if tools:
+            yield "tools", tools
+            tools = []
+        yield ("think" if e["role"] == "thinking" else "msg"), e
+    if tools:
+        yield "tools", tools
+
+
+def _fence(s: str) -> str:
+    n = max([3] + [len(x) + 1 for x in re.findall(r"`{3,}", s)])
+    return "`" * n
+
+
+def _tick(s: str) -> str:
+    """一行字做成 Markdown 行内代码（里面有反引号也不乱）。"""
+    s = " ".join(s.split())
+    if not s:
+        return ""
+    n = max([0] + [len(x) for x in re.findall(r"`+", s)]) + 1
+    pad = " " if s.startswith("`") or s.endswith("`") else ""
+    return "`" * n + pad + s + pad + "`" * n
+
+
+def _md_block(label: str, text: str) -> list[str]:
+    f = _fence(text)
+    return [f"<details><summary>{label}</summary>", "", f, text.rstrip(), f, "", "</details>", ""]
+
+
+def _md_entries(es: list[dict], level: int = 3, sub: bool = False) -> list[str]:
+    out: list[str] = []
+    roles = SUB_ROLE if sub else ROLE
+    for kind, x in _runs(es):
+        if kind == "msg":
+            out.extend(["#" * level + f" {roles[x['role']]}" + (f" · {_when(x.get('ts'))}" if x.get("ts") else ""), "", x["text"].rstrip(), ""])
+        elif kind == "think":
+            out.extend(["<details><summary>思考</summary>", "", "\n".join("> " + ln for ln in x["text"].rstrip().splitlines()), "", "</details>", ""])
+        else:
+            bad = sum(1 for t in x if t.get("err"))
+            out.extend([f"<details><summary>工具调用 ×{len(x)}" + (f"（{bad} 个出错）" if bad else "") + "</summary>", ""])
+            for t in x:
+                out.extend([f"**{t['name']}**" + (f" {_tick(t['brief'])}" if t.get("brief") else "") + (" · ⚠ 出错" if t.get("err") else ""), ""])
+                if t.get("input") and t["input"].strip() != (t.get("brief") or "").strip():
+                    out.extend(_md_block("输入", t["input"]))
+                if "out" in t:
+                    out.extend(_md_block("出错信息" if t.get("err") else "结果", t["out"] or "（空）"))
+                if t.get("sub", {}).get("entries"):
+                    inner = "\n".join(_md_entries(t["sub"]["entries"], 4, True)).splitlines()
+                    out.extend([f"<details><summary>子代理的对话（{t['sub'].get('type') or '子代理'}）</summary>", "",
+                                *("> " + ln if ln else ">" for ln in inner), "", "</details>", ""])
+            out.extend(["</details>", ""])
+    return out
+
+
+def _html_pre(label: str, text: str) -> str:
+    return f'<details><summary>{label}</summary><pre><code>{H.escape(text.rstrip())}</code></pre></details>'
+
+
+def _html_entries(es: list[dict], sub: bool = False) -> str:
+    out: list[str] = []
+    roles = SUB_ROLE if sub else ROLE
+    for kind, x in _runs(es):
+        if kind == "msg":
+            out.append(f'<div class="m {x["role"]}"><div class="who">{roles[x["role"]]}'
+                       f'{" · " + _when(x.get("ts")) if x.get("ts") else ""}</div><div class="b">{_render(x["text"])}</div></div>')
+        elif kind == "think":
+            out.append(f'<details class="think"><summary>思考</summary><div class="tx">{_render(x["text"])}</div></details>')
+        else:
+            bad = sum(1 for t in x if t.get("err"))
+            items = []
+            for t in x:
+                h = (f'<div class="tool{" err" if t.get("err") else ""}"><div class="tn"><b>{H.escape(t["name"])}</b>'
+                     + (f' <code>{H.escape(t["brief"])}</code>' if t.get("brief") else "") + (' <span class="bad">出错</span>' if t.get("err") else "") + '</div>')
+                if t.get("input") and t["input"].strip() != (t.get("brief") or "").strip():
+                    h += _html_pre("输入", t["input"])
+                if "out" in t:
+                    h += _html_pre("出错信息" if t.get("err") else "结果", t["out"] or "（空）")
+                if t.get("sub", {}).get("entries"):
+                    h += (f'<details class="sub"><summary>子代理的对话（{H.escape(t["sub"].get("type") or "子代理")}）</summary>'
+                          f'<div class="subc">{_html_entries(t["sub"]["entries"], True)}</div></details>')
+                items.append(h + '</div>')
+            warn = f"（{bad} 个出错）" if bad else ""
+            out.append(f'<details class="tools"><summary>工具调用 ×{len(x)}{warn}</summary>{"".join(items)}</details>')
+    return "".join(out)
 
 
 # ---------- 导出 ----------
@@ -112,28 +255,13 @@ def to_md(raw: bytes, meta: dict) -> str:
     out = ["---"] + [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fm.items()] + ["---", "", f"# {meta.get('title') or '会话'}", ""]
     if meta.get("cwd"):
         out += [f"> Claude Code · `{meta['cwd']}`", ""]
-    tools: list[str] = []
-
-    def flush():
-        if tools:
-            out.extend(["<details><summary>工具调用 ×%d</summary>" % len(tools), "", "```"] + tools + ["```", "", "</details>", ""])
-            tools.clear()
-
-    def msgs(es):
-        for e in es:
-            if e["role"] == "tool":
-                tools.append(e["text"])
-                continue
-            flush()
-            out.extend([f"### {ROLE[e['role']]}" + (f" · {_when(e.get('ts'))}" if e.get("ts") else ""), "", e["text"].rstrip(), ""])
-        flush()
     pri = _prior_payload(meta)
     for i, (h, praw, _b) in enumerate(pri):                    # 0.6.3：桌面端接续对话，早先的几段在前
         out.extend([f"## 早先的对话 · 第 {i + 1} 段（共 {len(pri)} 段）", ""])
-        msgs(S.parse_bytes(praw))
+        out.extend(_md_entries(_rich(praw, _kid_map(meta, f"prior/{h['id']}/"))))
     if pri:
         out.extend(["## 接着的对话", ""])
-    msgs(es)
+    out.extend(_md_entries(_rich(raw, _kid_map(meta))))
     head = json.dumps(dict({"agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw)},
                            **({"desktop": meta["desktop"]} if meta.get("desktop") else {})), ensure_ascii=False)
     b64 = _pack(raw)
@@ -177,6 +305,9 @@ main{max-width:860px;margin:0 auto;padding:32px 20px 80px}h1{font-size:22px;marg
 .b p{margin:.4em 0}pre{background:var(--code);border-radius:8px;padding:10px 12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
 code{background:var(--code);border-radius:4px;padding:0 4px;font:13px ui-monospace,Consolas,monospace}pre code{background:none;padding:0}
 details{margin:8px 0;color:var(--dim);font-size:13px}summary{cursor:pointer}details pre{color:var(--fg)}
+.think .tx{border-left:3px solid var(--line);padding:2px 12px;margin:6px 0;color:var(--dim)}
+.tools .tool{margin:8px 0 8px 12px;padding-left:10px;border-left:2px solid var(--line)}.tool .tn{color:var(--fg)}.tool details{margin:4px 0}
+.tool.err{border-left-color:var(--acc)}.bad{color:var(--acc);font-size:12px}.subc{border-left:3px solid var(--acc);padding-left:12px;margin:6px 0}
 footer{color:var(--dim);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:10px}
 """
 
@@ -185,29 +316,14 @@ def to_html(raw: bytes, meta: dict) -> str:
     es = S.parse_bytes(raw)
     sha = hashlib.sha256(raw).hexdigest()
     title = meta.get("title") or "会话"
-    body, tools = [], []
-
-    def flush():
-        if tools:
-            body.append(f'<details><summary>工具调用 ×{len(tools)}</summary><pre><code>{H.escape(chr(10).join(tools))}</code></pre></details>')
-            tools.clear()
-
-    def msgs(es):
-        for e in es:
-            if e["role"] == "tool":
-                tools.append(e["text"])
-                continue
-            flush()
-            body.append(f'<div class="m {e["role"]}"><div class="who">{ROLE[e["role"]]}'
-                        f'{" · " + _when(e.get("ts")) if e.get("ts") else ""}</div><div class="b">{_render(e["text"])}</div></div>')
-        flush()
+    body = []
     pri = _prior_payload(meta)
     for i, (h, praw, _b) in enumerate(pri):                    # 0.6.3：桌面端接续对话，早先的几段在前
         body.append(f'<h2>早先的对话 · 第 {i + 1} 段（共 {len(pri)} 段）</h2>')
-        msgs(S.parse_bytes(praw))
+        body.append(_html_entries(_rich(praw, _kid_map(meta, f"prior/{h['id']}/"))))
     if pri:
         body.append('<h2>接着的对话</h2>')
-    msgs(es)
+    body.append(_html_entries(_rich(raw, _kid_map(meta))))
     raw_json = json.dumps(dict({"v": 1, "agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw), "title": title,
                                 "cwd": meta.get("cwd"), "data": _pack(raw)}, **({"desktop": meta["desktop"]} if meta.get("desktop") else {})), ensure_ascii=False).replace("</", "<\\/")
     return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
