@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.5/cc_sessionsync-0.6.5-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.6/cc_sessionsync-0.6.6-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -39,6 +39,13 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   检查更新、诊断自检、退出。
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
+
+### 导出的 html 排版完整，补上新模型的价格（0.6.6）
+
+- 以前导出的 .html 里，回复中的标题、列表、表格、引用都显示成原样的 Markdown 文字。
+- 现在和程序里会话详情排得一样：标题、列表（可嵌套）、表格、引用、分隔线、链接、斜体、删除线，代码块标出语言。
+  回复里本来就有的 HTML 一律当文字显示；链接只认 http(s)。
+- 内置价格表加上 Claude Opus 5.6 和 Fable 5.2（按官方价格页核对）。以前「缺价格」的记录，升级后第一次扫描会自动补上费用；手填的价格照样优先。
 
 ### 导出的文件里能看到思考和工具结果（0.6.5）
 
