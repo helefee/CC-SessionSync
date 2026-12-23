@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.4/cc_sessionsync-0.6.4-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.5/cc_sessionsync-0.6.5-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,13 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## Exported files show reasoning and tool results (0.6.5)
+
+- Exported .md / .html files used to show only your messages and the replies, with a one-line summary per tool call.
+- They now include reasoning and each tool call's input and result (failures marked), collapsed by default; a subagent's own
+  conversation sits under the call that started it. Tool input / output show up to 4000 characters each; the full content stays in
+  the raw record embedded in the file, so importing is unaffected.
 
 ## Side sessions stay under their parent after import (0.6.4)
 
