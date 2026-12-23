@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.3/cc_sessionsync-0.6.3-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.4/cc_sessionsync-0.6.4-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -39,6 +39,12 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   检查更新、诊断自检、退出。
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
+
+### 侧边会话导入后照样挂在父会话下面（0.6.4）
+
+- 以前导出再导入 Claude 桌面端的侧边会话，它就成了独立会话。
+- 现在导出时记下父会话；导入时父会话在本机、或者这次一起导入了，桌面端里照样挂在它下面，会话列表里也缩进显示。
+  父会话都不在就照旧显示为独立会话，导入记录里会写明。导入预览会标出「侧边会话」。
 
 ### 接续过的对话导出完整（0.6.3）
 
