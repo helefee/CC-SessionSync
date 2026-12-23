@@ -20,6 +20,7 @@ token 口径统一成：新输入（不含缓存读 / 写）、缓存读、缓�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -320,6 +321,10 @@ def scan(full: bool = False) -> dict:
             c.commit()
             if mig or c.execute("SELECT 1 FROM calls WHERE coalesce(ver,0) < ? LIMIT 1", (SCHEMA,)).fetchone():
                 _recost(c, only_old=True)
+            sig = _builtin_sig()                           # 0.6.6：升级后内置价格表变了（比如加了新模型）：以前的记录也按新表重算一遍
+            if _meta(c, "builtin", "") != sig:
+                _recost(c)
+                c.execute("INSERT OR REPLACE INTO meta VALUES('builtin', ?)", (sig,))
             if mig:
                 after = c.execute("SELECT count(*), coalesce(sum(tot),0) FROM calls").fetchone()
                 mig.update(after_n=after[0], after_tok=after[1], at=time.time())
@@ -489,6 +494,10 @@ def builtin() -> dict:
         except Exception:
             _BUILTIN = {}
     return _BUILTIN
+
+
+def _builtin_sig() -> str:
+    return hashlib.sha256(json.dumps(builtin(), sort_keys=True).encode()).hexdigest()[:16]
 
 
 _MODS = ("lc", "fast", "flex", "batch", "geo_us", "verified", "ref")

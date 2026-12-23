@@ -42,6 +42,19 @@
 "ref": "anthropic",
 "geo_us": 1.1
 },
+"claude-fable-5-2": {
+"p": [
+8,
+40,
+0.2,
+10,
+16
+],
+"verified": "2026-12-23",
+"ref": "anthropic",
+"fast": 2,
+"geo_us": 1.1
+},
 "claude-haiku-4-5-20251001": {
 "p": [
 1,
@@ -186,6 +199,19 @@
 8
 ],
 "verified": "2026-10-18",
+"ref": "anthropic",
+"fast": 2,
+"geo_us": 1.1
+},
+"claude-opus-5-6": {
+"p": [
+4,
+20,
+0.2,
+5,
+8
+],
+"verified": "2026-12-23",
 "ref": "anthropic",
 "fast": 2,
 "geo_us": 1.1
