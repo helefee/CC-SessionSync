@@ -121,4 +121,25 @@ ok(not [x for x in U.logs({}, 0, 200)["rows"] if x["app"] not in ("claude-code",
 ok(not [x for x in U.status()["sources"] if x["app"] == "codex"] and "gpt-5.5" not in U.options()["model"], "11 来源 / 筛选里也没有其他应用")
 ok(row("cl:m4:r4")["out"] == 120, "11 重读后取最完整的快照")
 ok(U.scan().get("migrated") is None, "11 只迁移一次")
+# 13 新模型进了内置价格表（0.6.6：Opus 5.6 / Fable 5.2）：升级后第一次扫描，以前「缺价格」的记录补上费用；手填的价格照样优先
+full_table = U.builtin()
+U._BUILTIN = {k: v for k, v in full_table.items() if k not in ("claude-opus-5-6", "claude-fable-5-2")}      # 上一版的价格表
+G = PJ / "new-models.jsonl"
+MU = {"input_tokens": 1_000_000, "output_tokens": 1_000_000, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 2_000_000,
+      "cache_creation": {"ephemeral_5m_input_tokens": 1_000_000, "ephemeral_1h_input_tokens": 1_000_000}}
+cl(G, "n1", "q1", "claude-opus-5-6", MU, stop="end_turn"); cl(G, "n2", "q2", "claude-fable-5-2", MU, stop="end_turn")
+U.scan()
+ok(row("cl:n1:q1")["priced"] == 0 and row("cl:n2:q2")["priced"] == 0, "13 老价格表里没有的模型：缺价格")
+U._BUILTIN = full_table
+U.scan()
+ok(near(rcost(row("cl:n1:q1")), 4 + 20 + 0.2 + 5 + 8), "13 换了新表：Opus 5.6 的老记录补上费用")
+ok(near(rcost(row("cl:n2:q2")), 8 + 40 + 0.2 + 10 + 16), "13 换了新表：Fable 5.2 的老记录补上费用")
+ok(not [m for m in U.prices_view()["used"] if m["model"] in ("claude-opus-5-6", "claude-fable-5-2") and not m["priced"]], "13 价格页不再显示缺价格")
+real_recost, calls = U._recost, []
+U._recost = lambda *a, **k: calls.append(k) or real_recost(*a, **k)
+U.scan(); U._recost = real_recost
+ok(not calls, "13 表没变就不重算")
+U.set_price("claude-opus-5-6", {"inp": 1, "out": 1, "cr": 1, "cw5": 1, "cw1h": 1})
+U._BUILTIN = dict(full_table, **{"x-new": [1, 1, 0, 0]}); U.scan(); U._BUILTIN = full_table
+ok(near(rcost(row("cl:n1:q1")), 5), "13 手填的价格优先，换表也不盖掉")
 print("FAILS", len(FAILS)); sys.exit(1 if FAILS else 0)
