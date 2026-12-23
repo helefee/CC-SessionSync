@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.7/cc_sessionsync-0.6.7-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.8/cc_sessionsync-0.6.8-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,15 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## Hit rate, effort, result and speed in the request log (0.6.8)
+
+- In Usage → Request log, each request now shows its cache hit rate, effort level (such as XHigh), result, and speed / latency.
+- Failed requests used to be hidden. They are now listed with the reason (usage limit, connection failed, rate limited…) and stay out of
+  the request count, cost and charts. When an automatic retry succeeds, the failed attempts before it are not visible.
+- Speed / latency is an estimate: session logs do not record it, so it is the time from the previous message or tool result to the end of
+  the reply. Anything over 10 minutes is hidden.
+- The first scan after upgrading re-reads existing session logs in the background to fill in earlier requests. Tokens and costs do not change.
 
 ## The session list no longer shows outdated content (0.6.7)
 

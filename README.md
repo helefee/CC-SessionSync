@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.7/cc_sessionsync-0.6.7-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.8/cc_sessionsync-0.6.8-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -39,6 +39,13 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   检查更新、诊断自检、退出。
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
+
+### 请求日志多了命中率、思考强度、结果和速度（0.6.8）
+
+- 「用量 → 请求日志」里，每条请求多了缓存命中率、思考强度（如 XHigh）、结果和速度 / 延迟。
+- 失败的请求以前不显示，现在也列出来并写明原因（额度用完、连接失败、被限流……）；它们不算进请求数、费用和图表。自动重试后成功的，中间失败的那几次看不到。
+- 速度 / 延迟是估算的：会话记录里没有直接写耗时，按「上一条消息或工具结果 → 回复写完」的时间差算，超过 10 分钟的不显示。
+- 升级后第一次扫描会在后台把还在的会话记录重读一遍，补上以前的请求；已有的 token 和费用不变。
 
 ### 会话列表不再显示改动前的旧内容（0.6.7）
 
