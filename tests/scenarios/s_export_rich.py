@@ -89,5 +89,21 @@ for fmt, fn, body in (("md", EX.to_md, body_md), ("html", EX.to_html, body_html)
     ok(i_prior < i_sub < i_next, f"{fmt}: earlier part's subagent conversation shown inside the earlier part")
     ok("接着问的问题" in b[i_next:], f"{fmt}: current part after it")
 
+# 0.6.6：html 里回复的 Markdown 排好版（标题、列表、表格、引用……），不是原样文字；原始 HTML 一律转义，链接只认 http(s)
+_, t = export("html")
+b = body_html(t)
+ok('<h4 class="mh">找到原因了</h4>' in b and "## 找到原因了" not in b, "html: heading rendered")
+ok("<ol><li>注册页</li><li>找回密码页</li></ol>" in b, "html: ordered list rendered")
+ok("<th>文件</th><th>状态</th>" in b and "<td>login.tsx</td><td>已修</td>" in b and "|---|" not in b, "html: table rendered")
+ok("<blockquote><p>要我一起补上吗？</p></blockquote>" in b and "<strong>空函数</strong>" in b, "html: quote and bold rendered")
+R = EX._render
+ok(R("- a\n  - b\n- c") == "<ul><li><p>a</p><ul><li>b</li></ul></li><li>c</li></ul>", "nested list")
+ok(R("3. x\n4. y").startswith('<ol start="3">'), "ordered list keeps its start number")
+ok(R("*斜* ~~删~~ a*b*c") == "<p><em>斜</em> <del>删</del> a*b*c</p>", "italic / strike, a*b*c left alone")
+ok(R("[ok](https://x.y/?a=1&b=2) [no](javascript:alert(1))") ==
+   '<p><a href="https://x.y/?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">ok</a> [no](javascript:alert(1))</p>', "only http(s) links")
+ok("<script>" not in R('<script>x</script>\n# <img src=x onerror=y>\n| <b> | c |\n|--|--|\n| "q" | `<i>` |'), "raw HTML escaped everywhere")
+ok(R("```py\nif a < b:\n    pass\n```") == '<div class="lang">py</div><pre><code>if a &lt; b:\n    pass</code></pre>', "fenced code keeps indentation, escaped")
+
 print(f"\n{len(FAILS)} failed" if FAILS else "\nALL PASS")
 sys.exit(1 if FAILS else 0)
