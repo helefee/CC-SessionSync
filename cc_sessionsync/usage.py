@@ -15,6 +15,8 @@ token 口径统一成：新输入（不含缓存读 / 写）、缓存读、缓�
 老的 Sonnet 4 / 4.5 >200K：输入 ×2、输出 ×1.5），日志里有 fast / priority / flex / US 推理地区就按对应倍率（价格表里没有
 这个倍率的照标准价算并标「估」）。查不到价格就是 None（界面显示 —），不算 0；总数里有没价格的部分就标「部分」。
 按天的统计用本机时区的日历日。
+请求日志另外记：思考强度、停止原因、耗时（日志里没有直接写，按「最近一条用户消息 / 工具结果 → 这次回复最后一行」的时间差估）；
+失败的请求（额度用完、连接失败……）没有 token，单独放 fails 表，只在请求日志里列出来，不算进请求数、费用和图表。
 老版本统计过的其他应用（Codex 等）的记录还留在库里，不删；查询时一律只看 Claude（_ONLY）。
 去重规则参考 magpie（MIT），内置价格表的种子数据来自 cc-switch（MIT），见 THIRD_PARTY_NOTICES.md；核对过官方价格页的条目带核对日期。
 """
@@ -42,7 +44,8 @@ _ONLY = "app IN ('claude-code','claude-desktop')"         # 老库里可能还�
 _lock = threading.RLock()
 STATE = {"scanning": False, "last": 0.0, "last_ms": 0, "files": 0, "added": 0, "error": "", "first_done": False, "migrated": None}
 _NEWCOLS = (("stop", "INT"), ("prompt", "INT"), ("tier", "TEXT"), ("geo", "TEXT"), ("proj", "TEXT"), ("ver", "INT"),
-            ("c_in", "REAL"), ("c_cr", "REAL"), ("c_cw5", "REAL"), ("c_cw1h", "REAL"), ("c_out", "REAL"), ("priced", "INT"), ("est", "INT"), ("pfix", "INT"))
+            ("c_in", "REAL"), ("c_cr", "REAL"), ("c_cw5", "REAL"), ("c_cw1h", "REAL"), ("c_out", "REAL"), ("priced", "INT"), ("est", "INT"), ("pfix", "INT"),
+            ("effort", "TEXT"), ("sr", "TEXT"), ("dur", "REAL"))
 
 
 def _conn() -> sqlite3.Connection:
@@ -65,6 +68,9 @@ def _conn() -> sqlite3.Connection:
     CREATE TABLE IF NOT EXISTS dayagg(d TEXT, app TEXT, provider TEXT, model TEXT, proj TEXT, n INT, tok INT, inp INT, out INT, cr INT, cw INT,
         c_inp REAL, c_out REAL, c_cr REAL, c_cw REAL, unpriced INT);
     CREATE INDEX IF NOT EXISTS dayagg_d ON dayagg(d);
+    CREATE TABLE IF NOT EXISTS fails(id TEXT PRIMARY KEY, app TEXT, src TEXT, ts REAL, sid TEXT, provider TEXT, sub INT, model TEXT, agent INT,
+        proj TEXT, effort TEXT, dur REAL, err TEXT, code INT, detail TEXT);
+    CREATE INDEX IF NOT EXISTS fails_ts ON fails(ts);
     """)
     have = {r[1] for r in c.execute("PRAGMA table_info(calls)")}
     for col, typ in _NEWCOLS:
@@ -186,22 +192,60 @@ def mkrow(id_, app, src, ts, sid, prov, sub, model, t, reasoning, agent, fid, st
 
 
 SCAN_CHUNK = 8 * 1024 * 1024
+LOGX = "1"                       # 请求日志多记的几样（思考强度 / 停止原因 / 耗时 / 失败的请求）：老库升级后把还在的文件重读一遍补上
+EXTRA = ("UPDATE calls SET effort=coalesce(nullif(:effort,''), effort), sr=coalesce(nullif(:sr,''), sr), "
+         "dur=CASE WHEN :dur IS NOT NULL AND (dur IS NULL OR (fid=:fid AND :dur>dur)) THEN :dur ELSE dur END WHERE id=:id")
+FAIL_INS = f"INSERT OR IGNORE INTO fails VALUES({','.join('?' * 15)})"
 
 
-def _claude_lines(lines, st: dict, fid: str, ctx: dict, agent: int, hours: set, rows: list, prof: str = "main", pt=None, mults=None):
+def _user_ts(ln: str) -> float:
+    try:
+        d = json.loads(ln)
+    except ValueError:
+        return 0.0
+    return _ts(d.get("timestamp")) if d.get("type") == "user" else 0.0
+
+
+def _claude_lines(lines, st: dict, fid: str, ctx: dict, agent: int, hours: set, rows: list, prof: str = "main", pt=None, mults=None,
+                  extra: dict | None = None, fails: list | None = None):
+    """extra：调用 id → {effort, sr, dur, fid, id}；fails：失败的请求（fails 表的行）。st 里跨块 / 跨次扫描记着：
+    u = 还没被哪次请求用掉的最近一条用户消息 / 工具结果的时间，open = 最近几次请求的开始时间，m = 最近用的模型。"""
     rids = st.setdefault("rid", {})
+    opened = st.setdefault("open", {})
+    uraw = None                                          # 最近的用户行：先留着原文，真要用时才解析（工具结果可能好几 MB）
+
+    def start() -> float:
+        nonlocal uraw
+        t = (_user_ts(uraw) if uraw else 0.0) or st.get("u") or 0.0
+        uraw = None
+        st["u"] = 0
+        return t
     for ln in lines:
         if '"assistant"' not in ln or '"usage"' not in ln:
+            if extra is not None and ('"type":"user"' in ln or '"type": "user"' in ln):
+                uraw = ln
             continue
         try:
             d = json.loads(ln)
         except ValueError:
             continue
         if d.get("type") != "assistant":
+            if d.get("type") == "user":
+                uraw = ln
             continue
         m = d.get("message") or {}
         u = m.get("usage") or {}
         mid, model = m.get("id"), m.get("model") or ""
+        effort = str(d.get("perTurnEffort") or d.get("effort") or "")
+        if d.get("isApiErrorMessage"):                   # 失败的请求：没有 token，也没写是哪个模型（记这个会话上一次用的）
+            ts, t0 = _ts(d.get("timestamp")), start()
+            if fails is not None and ts:
+                app, prov, sub = _claude_who(d, ctx, prof, st.get("m") or "")
+                err = str(d.get("error") or "unknown")
+                fails.append((f"er:{d.get('requestId') or ''}:{ts:.3f}:{err}", app, "log", ts, d.get("sessionId") or "", prov, sub, st.get("m") or "",
+                              1 if (agent or d.get("isSidechain")) else 0, d.get("cwd") or "", effort, ts - t0 if t0 and ts > t0 else None,
+                              err, _n(d.get("apiErrorStatus")), str(d.get("apiError") or "")))
+            continue
         if not mid or not u or model in ("<synthetic>", "codex-import") or mid.startswith("msg_ccss"):   # msg_ccss：走模型路由的，代理那边记过了     # codex-import：老版本从 Codex 导进来的对话（0 token）
             continue
         rid = d.get("requestId") or rids.get(mid) or ""
@@ -220,16 +264,15 @@ def _claude_lines(lines, st: dict, fid: str, ctx: dict, agent: int, hours: set, 
         else:                                            # 没拆分：全按 5 分钟
             c5, c1h = agg, 0
         t = (_n(u.get("input_tokens")), _n(u.get("cache_read_input_tokens")), c5, c1h, _n(u.get("output_tokens")))
+        ts = _ts(d.get("timestamp"))
+        if mid not in opened:
+            opened[mid] = start()
+            while len(opened) > 4:
+                opened.pop(next(iter(opened)))
         if not sum(t):
             continue
-        ts = _ts(d.get("timestamp"))
-        ep = d.get("entrypoint")
-        app = "claude-desktop" if ep in ("claude-desktop", "local-agent") or prof != "main" else "claude-code"
-        prov, sub = ctx["provider"], ctx["sub"]
-        if prof == "3p" or (d.get("sessionId") and d.get("sessionId") in ctx.get("api_sids", ())):
-            prov, sub = ctx.get("api_provider") or "API 模式", 0
-        if model.startswith("ocx-"):
-            prov, sub = "opencodex", 0
+        st["m"] = model
+        app, prov, sub = _claude_who(d, ctx, prof, model)
         th = ((u.get("output_tokens_details") or {}).get("thinking_tokens"))
         tier = "fast" if u.get("speed") == "fast" else ("priority" if u.get("service_tier") == "priority" else
                                                          ("batch" if u.get("service_tier") == "batch" else ""))
@@ -238,6 +281,25 @@ def _claude_lines(lines, st: dict, fid: str, ctx: dict, agent: int, hours: set, 
                           1 if (agent or d.get("isSidechain")) else 0, fid, stop=1 if m.get("stop_reason") else 0,
                           tier=tier, geo=geo, proj=d.get("cwd") or "", pt=pt, mults=mults))
         hours.add(int(ts // 3600))
+        if extra is not None:
+            i = f"cl:{mid}:{rid}"
+            x = extra.setdefault(i, {"id": i, "fid": fid, "effort": "", "sr": "", "dur": None})
+            x["effort"] = effort or x["effort"]
+            x["sr"] = str(m.get("stop_reason") or "") or x["sr"]
+            if opened[mid] and ts > opened[mid]:
+                x["dur"] = max(x["dur"] or 0, round(ts - opened[mid], 3))
+    if uraw:
+        st["u"] = _user_ts(uraw) or st.get("u") or 0
+
+
+def _claude_who(d: dict, ctx: dict, prof: str, model: str) -> tuple[str, str, int]:
+    """会话日志的一行 → (应用, 供应商, 是不是订阅)。"""
+    app = "claude-desktop" if d.get("entrypoint") in ("claude-desktop", "local-agent") or prof != "main" else "claude-code"
+    if model.startswith("ocx-"):
+        return app, "opencodex", 0
+    if prof == "3p" or (d.get("sessionId") and d.get("sessionId") in ctx.get("api_sids", ())):
+        return app, ctx.get("api_provider") or "API 模式", 0
+    return app, ctx["provider"], ctx["sub"]
 
 
 def _migrate(c: sqlite3.Connection) -> dict | None:
@@ -271,7 +333,7 @@ def scan(full: bool = False) -> dict:
         try:
             c = _conn()
             mig = _migrate(c)
-            if mig:
+            if mig or _meta(c, "logx", "") != LOGX:        # 后一种：请求日志多记了几样，还在的文件重读一遍补上（已有的数不变）
                 full = True
             known = {r[0]: r for r in c.execute("SELECT fid, path, kind, size, mtime, off, state FROM files")}
             cctx = _claude_ctx()
@@ -309,11 +371,16 @@ def scan(full: bool = False) -> dict:
                         end += cut
                         del buf
                         rows: list = []
-                        _claude_lines(lines, state, fid, cctx, 1 if "subagents" in p.parts else 0, hours, rows, prof, pt, mults)
+                        extra: dict = {}
+                        fails: list = []
+                        _claude_lines(lines, state, fid, cctx, 1 if "subagents" in p.parts else 0, hours, rows, prof, pt, mults, extra, fails)
                         del lines
                         if rows:
                             c.executemany(UPSERT, rows)
                             c.executemany("DELETE FROM calls WHERE id=?", [("cl:" + r[0].split(":")[1] + ":ccs",) for r in rows])
+                            c.executemany(EXTRA, extra.values())
+                        if fails:
+                            c.executemany(FAIL_INS, fails)
                 c.execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?,?,?,?)",
                           (fid, str(p), "claude", stt.st_size, stt.st_mtime, off + end, json.dumps(state, separators=(",", ":"))))
                 nfiles += 1
@@ -325,6 +392,7 @@ def scan(full: bool = False) -> dict:
             if _meta(c, "builtin", "") != sig:
                 _recost(c)
                 c.execute("INSERT OR REPLACE INTO meta VALUES('builtin', ?)", (sig,))
+            c.execute("INSERT OR REPLACE INTO meta VALUES('logx', ?)", (LOGX,))
             if mig:
                 after = c.execute("SELECT count(*), coalesce(sum(tot),0) FROM calls").fetchone()
                 mig.update(after_n=after[0], after_tok=after[1], at=time.time())
@@ -1034,21 +1102,34 @@ def options() -> dict:
     return r
 
 
+DUR_MAX = 600.0                  # 估出来超过 10 分钟的耗时不可信（多半在等人点允许 / 电脑睡眠了）：不显示
+
+
 def logs(f: dict, offset: int = 0, limit: int = 100) -> dict:
+    """请求日志：成功的（calls）和失败的（fails）按时间排在一起。total 含失败的，failed 是其中失败的条数。
+    hit = 缓存命中率（缓存读 / 全部输入）；dur = 估算的耗时（秒），speed = 输出 token / 耗时；算不出来是 None。"""
     c = _conn()
     w, a = _where(f)
     total = c.execute(f"SELECT count(*) FROM calls{w}", a).fetchone()[0]
+    failed = c.execute(f"SELECT count(*) FROM fails{w}", a).fetchone()[0]
     out = []
     for r in c.execute(f"SELECT id, app, src, ts, sid, provider, sub, model, inp, cr, cw5, cw1h, out, reasoning, agent, "
-                       f"c_in, c_cr, c_cw5, c_cw1h, c_out, priced, est, prompt, tier, geo, proj FROM calls{w} "
-                       f"ORDER BY ts DESC LIMIT ? OFFSET ?", a + [int(limit), int(offset)]):
+                       f"c_in, c_cr, c_cw5, c_cw1h, c_out, priced, est, prompt, tier, geo, proj, effort, sr, dur, stop, '', 0, '' FROM calls{w} "
+                       f"UNION ALL SELECT id, app, src, ts, sid, provider, sub, model, 0, 0, 0, 0, 0, 0, agent, NULL, NULL, NULL, NULL, NULL, 0, 0, 0, "
+                       f"'', '', proj, effort, '', dur, 0, err, code, detail FROM fails{w} "
+                       f"ORDER BY 4 DESC LIMIT ? OFFSET ?", a + a + [int(limit), int(offset)]):
         tk = dict(zip(TOK, r[8:13]))
         cp = dict(zip(CPARTS, r[15:20]))
         out.append({"id": r[0], "app": r[1], "src": r[2], "ts": r[3], "sid": r[4], "provider": r[5], "sub": r[6], "model": r[7], **tk,
                     "reasoning": r[13], "agent": r[14], **cp, "cost": sum(v or 0 for v in cp.values()) if r[20] else None,
-                    "est": r[21], "prompt": r[22], "tier": r[23], "geo": r[24], "proj": r[25]})
+                    "est": r[21], "prompt": r[22], "tier": r[23], "geo": r[24], "proj": r[25], "effort": r[26] or ""})
+        allin = sum(v or 0 for v in r[8:12])
+        dur = r[28] if r[28] and r[28] <= DUR_MAX else None
+        out[-1].update(hit=(r[9] or 0) / allin if allin else None, dur=dur, speed=(r[12] or 0) / dur if dur and r[12] else None,
+                       result="failed" if r[30] else "refusal" if r[27] == "refusal" else "cut" if r[27] == "max_tokens" else "ok" if r[29] else "open",
+                       err=r[30], code=r[31], detail=r[32])
     c.close()
-    return {"total": total, "rows": out}
+    return {"total": total + failed, "failed": failed, "rows": out}
 
 
 def prices_view() -> dict:
