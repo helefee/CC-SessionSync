@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.5/cc_sessionsync-0.6.5-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.6/cc_sessionsync-0.6.6-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,14 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## Fully formatted HTML exports, prices for new models (0.6.6)
+
+- In exported .html files, headings, lists, tables and quotes in replies used to appear as raw Markdown text.
+- They are now laid out the same way as in the session view: headings, (nested) lists, tables, quotes, rules, links, italics,
+  strikethrough, and code blocks labelled with their language. Any HTML in a reply is shown as text; only http(s) links work.
+- Claude Opus 5.6 and Fable 5.2 are in the built-in price table (checked against the official pricing page). Requests recorded
+  earlier without a price get their cost on the first scan after upgrading; prices you entered by hand still win.
 
 ## Exported files show reasoning and tool results (0.6.5)
 
