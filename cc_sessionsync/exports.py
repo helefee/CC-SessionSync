@@ -273,24 +273,137 @@ def to_md(raw: bytes, meta: dict) -> str:
     return "\n".join(out)
 
 
+# 0.6.6：html 里的 Markdown 照会话详情（index.html 的 mdHtml）排：标题、列表（可嵌套）、表格、引用、分隔线、代码块、
+# 行内代码 / 粗体 / 斜体 / 删除线 / 链接。先整段转义再认格式，不放任何原始 HTML；链接只认 http(s)。
+_MD_ITEM = re.compile(r"^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$")
+
+
 def _md_inline(s: str) -> str:
-    s = H.escape(s)
-    s = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", s)
-    s = re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", s)
-    return s
+    codes: list[str] = []
+
+    def keep(m):
+        codes.append(m.group(1))
+        return f"\0{len(codes) - 1}\0"
+    s = re.sub(r"`([^`\n]+)`", keep, H.escape(s))
+    s = re.sub(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)", r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', s)
+    s = re.sub(r"\*\*([^*\n]+?)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(^|[^*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])", r"\1<em>\2</em>", s, flags=re.A)
+    s = re.sub(r"~~([^~\n]+)~~", r"<del>\1</del>", s)
+    return re.sub(r"\0(\d+)\0", lambda m: f"<code>{codes[int(m.group(1))]}</code>", s)
+
+
+def _ind(line: str) -> int:
+    return len(re.match(r"\s*", line).group(0).replace("\t", "    "))
+
+
+def _md_list(L: list[str], i: int) -> tuple[str, int]:
+    first = _MD_ITEM.match(L[i])
+    base, ordered = _ind(L[i]), first.group(2)[0].isdigit()
+    items = []
+    while i < len(L):
+        m = _MD_ITEM.match(L[i])
+        if not m or not base <= _ind(L[i]) <= base + 1 or m.group(2)[0].isdigit() != ordered:
+            break
+        body = [m.group(3)]
+        i += 1
+        while i < len(L):
+            ln = L[i]
+            if not ln.strip():
+                j = i + 1
+                while j < len(L) and not L[j].strip():
+                    j += 1
+                if j < len(L) and _ind(L[j]) > base and not (_MD_ITEM.match(L[j]) and _ind(L[j]) <= base + 1):
+                    body.append("")
+                    i += 1
+                    continue
+                break
+            if _ind(ln) > base + 1 or (_ind(ln) > base and not _MD_ITEM.match(ln)):
+                body.append(re.sub(r"^\s{0,%d}" % (base + 4), "", ln))
+                i += 1
+                continue
+            if not _MD_ITEM.match(ln) and not re.match(r"^\s*(#{1,6}\s|```|~~~|>|\|)", ln) and L[i - 1].strip():
+                body.append(ln.strip())
+                i += 1
+                continue
+            break
+        items.append("<li>" + (_md_inline(body[0]) if len(body) == 1 else _render("\n".join(body))) + "</li>")
+    n = int(first.group(2)[:-1]) if ordered else 1
+    tag = (f'<ol start="{n}">' if n != 1 else "<ol>") if ordered else "<ul>"
+    return tag + "".join(items) + ("</ol>" if ordered else "</ul>"), i
 
 
 def _render(text: str) -> str:
-    """够用的 Markdown：``` 代码块、`行内代码`、**粗体**、段落 / 换行。"""
-    parts = re.split(r"```[^\n]*\n(.*?)(?:```|\Z)", text, flags=re.S)
-    out = []
-    for i, p in enumerate(parts):
-        if i % 2:
-            out.append(f"<pre><code>{H.escape(p.rstrip())}</code></pre>")
-        else:
-            for para in re.split(r"\n\s*\n", p.strip()):
-                if para.strip():
-                    out.append("<p>" + _md_inline(para).replace("\n", "<br>") + "</p>")
+    L = str(text or "").replace("\r", "").split("\n")
+    out: list[str] = []
+    para: list[str] = []
+    i = 0
+
+    def flush():
+        if para:
+            out.append("<p>" + "<br>".join(_md_inline(x) for x in para) + "</p>")
+            para.clear()
+
+    def cells(r):
+        return [_md_inline(c.strip()) for c in re.sub(r"\|$", "", re.sub(r"^\|", "", r.strip())).split("|")]
+    while i < len(L):
+        ln = L[i]
+        m = re.match(r"^\s*(```+|~~~+)\s*([\w+#.-]*)", ln)
+        if m:
+            flush()
+            buf = []
+            i += 1
+            while i < len(L) and not L[i].strip().startswith(m.group(1)):
+                buf.append(L[i])
+                i += 1
+            i += 1
+            lang = f'<div class="lang">{H.escape(m.group(2))}</div>' if m.group(2) else ""
+            out.append(f"{lang}<pre><code>{H.escape(chr(10).join(buf))}</code></pre>")
+            continue
+        if not ln.strip():
+            flush()
+            i += 1
+            continue
+        m = re.match(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$", ln)
+        if m:
+            flush()
+            lv = min(len(m.group(1)) + 2, 6)                 # 页面里 h1 是标题、h2 是分段，回复里的 # 从 h3 起
+            out.append(f'<h{lv} class="mh">{_md_inline(m.group(2))}</h{lv}>')
+            i += 1
+            continue
+        if re.match(r"^\s{0,3}([-*_])(\s*\1){2,}\s*$", ln):
+            flush()
+            out.append("<hr>")
+            i += 1
+            continue
+        if re.match(r"^\s*\|.*\|", ln) and i + 1 < len(L) and re.match(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$", L[i + 1]):
+            flush()
+            head = cells(ln)
+            i += 2
+            rows = []
+            while i < len(L) and re.match(r"^\s*\|", L[i]):
+                rows.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells(L[i])) + "</tr>")
+                i += 1
+            out.append('<div class="tbw"><table><thead><tr>' + "".join(f"<th>{c}</th>" for c in head) + "</tr></thead><tbody>"
+                       + "".join(rows) + "</tbody></table></div>")
+            continue
+        if re.match(r"^\s{0,3}>", ln):
+            flush()
+            buf = []
+            while i < len(L) and re.match(r"^\s{0,3}>", L[i]):
+                buf.append(re.sub(r"^\s{0,3}>\s?", "", L[i]))
+                i += 1
+            out.append(f"<blockquote>{_render(chr(10).join(buf))}</blockquote>")
+            continue
+        if _MD_ITEM.match(ln):
+            if para:
+                flush()
+                continue
+            h, i = _md_list(L, i)
+            out.append(h)
+            continue
+        para.append(ln.strip())
+        i += 1
+    flush()
     return "".join(out)
 
 
@@ -304,6 +417,13 @@ main{max-width:860px;margin:0 auto;padding:32px 20px 80px}h1{font-size:22px;marg
 .m.user{align-items:flex-end}.m.user .b{background:var(--user);border-color:transparent;max-width:85%}
 .b p{margin:.4em 0}pre{background:var(--code);border-radius:8px;padding:10px 12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
 code{background:var(--code);border-radius:4px;padding:0 4px;font:13px ui-monospace,Consolas,monospace}pre code{background:none;padding:0}
+.b h3.mh,.b h4.mh,.b h5.mh,.b h6.mh,.tx .mh{margin:.8em 0 .3em;line-height:1.35}.b h3.mh{font-size:18px}.b h4.mh{font-size:16px}.b h5.mh,.b h6.mh{font-size:15px}
+.b ul,.b ol,.tx ul,.tx ol{margin:.4em 0;padding-left:1.6em}.b li{margin:.15em 0}.b li>p{margin:.2em 0}
+.b blockquote,.tx blockquote{margin:.5em 0;padding:0 12px;border-left:3px solid var(--line);color:var(--dim)}
+.b hr{border:0;border-top:1px solid var(--line);margin:1em 0}.b a{color:var(--acc)}
+.tbw{overflow-x:auto;margin:.4em 0 .8em}.tbw table{border-collapse:collapse;font-size:14px;min-width:50%}
+.tbw th,.tbw td{border-bottom:1px solid var(--line);padding:5px 11px;text-align:left;vertical-align:top}.tbw th{font-weight:600;color:var(--dim)}.tbw tr:last-child td{border-bottom:0}
+.lang{font:12px ui-monospace,Consolas,monospace;color:var(--dim);margin:.6em 0 -6px 4px}
 details{margin:8px 0;color:var(--dim);font-size:13px}summary{cursor:pointer}details pre{color:var(--fg)}
 .think .tx{border-left:3px solid var(--line);padding:2px 12px;margin:6px 0;color:var(--dim)}
 .tools .tool{margin:8px 0 8px 12px;padding-left:10px;border-left:2px solid var(--line)}.tool .tn{color:var(--fg)}.tool details{margin:4px 0}
