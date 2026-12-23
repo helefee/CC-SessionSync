@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.6/cc_sessionsync-0.6.6-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.7/cc_sessionsync-0.6.7-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,11 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## The session list no longer shows outdated content (0.6.7)
+
+- If you renamed or deleted a session while the list was being computed in the background, the old list could appear once more
+  until a refresh two seconds later. The next refresh after a change is now always up to date.
 
 ## Fully formatted HTML exports, prices for new models (0.6.6)
 
