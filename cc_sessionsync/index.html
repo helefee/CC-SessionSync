@@ -368,6 +368,13 @@ details.card>summary{cursor:pointer}.syHistT .dimrow td{opacity:.6}
 .us th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel)}
 .us td.l,.us th.l{text-align:left}
 .us td.m{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.us .ulog th,.us .ulog td{padding:5px}
+.us .ulog th{white-space:normal;word-break:keep-all;vertical-align:bottom}
+.us .ulog td{max-width:230px;overflow:hidden;text-overflow:ellipsis}
+.us .ulog td small{display:block;color:var(--faint);font-size:calc(12px*var(--fk));overflow:hidden;text-overflow:ellipsis}
+.us .ures{display:inline-flex;align-items:center;gap:6px}.us .ures::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.us .ures.ok{color:var(--ok)}.us .ures.bad{color:var(--bad)}.us .ures.warn{color:var(--warn)}
+.us .uhit{color:var(--ok)}
 .us .tag{display:inline-block;font-size:calc(12px*var(--fk));border-radius:5px;padding:0 6px;border:1px solid var(--line);color:var(--muted)}
 .us .tag.claude{color:var(--claude);border-color:currentColor}
 .us .dim{color:var(--faint)}
@@ -1809,15 +1816,33 @@ function usRowTip(r){
   if (r.proj) x.push("项目：" + r.proj);
   return x.join("\n") || (r.cost == null ? "这个模型还没有价格" : "");
 }
+const US_EFF = {low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max"};
+function usErr(r){          // 失败原因：[短说法, 详细]
+  const k = r.detail === "usage_limit_reached" ? "额度用完" : r.detail === "connection_failed" ? "连接失败" :
+    ({rate_limit: "被限流", overloaded: "服务繁忙", server_error: "服务出错", authentication_failed: "登录失效", billing_error: "账单问题", invalid_request: "请求无效", max_output_tokens: "输出超长"})[r.err] || "";
+  return [k, [r.code ? "HTTP " + r.code : "", r.err, r.detail].filter(Boolean).join(" · ")];
+}
+function usRes(r){
+  if (r.result === "failed") { const [k, d] = usErr(r); return `<span class="ures bad" title="${esc(d)}">失败</span>${k ? `<small>${k}</small>` : ""}`; }
+  if (r.result === "refusal") return '<span class="ures warn" title="请求成功，但模型拒绝回答">拒答</span>';
+  if (r.result === "cut") return '<span class="ures ok" title="输出到了长度上限，被截断">成功</span><small>截断</small>';
+  if (r.result === "open") return '<span class="ures warn" title="没有结束标记：中途被打断，或者还在写">未完成</span>';
+  return '<span class="ures ok">成功</span>';
+}
+const usWhen = ts => { const d = new Date(ts * 1000), o = {month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false};
+  return d.toLocaleString("zh-CN", d.getFullYear() === new Date().getFullYear() ? o : {year: "numeric", ...o}); };
+const usDur = s => s < 60 ? s.toFixed(1) + "s" : Math.floor(s / 60) + "m" + String(Math.round(s % 60)).padStart(2, "0") + "s";
 async function usTab(quiet){
   const el = $("#usTab"); if (!el) return;
   if (US.tab === "logs") {
-    if (!quiet || !US.logs.length || quiet === "fresh") { const r = await api(`/api/usage/logs?${usQs()}&offset=0&limit=100`); US.logs = r.rows; US.total = r.total; US.off = r.rows.length; }
-    const row = r => `<tr><td class="l">${new Date(r.ts*1000).toLocaleString("zh-CN", {hour12: false})}</td><td class="l">${usApp(r.app)}${r.agent ? ' <span class="tag">子代理</span>' : ""}${r.src === "ccswitch" ? ' <span class="tag" title="从 CC Switch 导入的历史">导入</span>' : ""}</td>
-      <td class="l">${esc(r.provider)}</td><td class="l m" title="${esc(r.model)}">${esc(r.model)}</td><td>${fmtN(r.inp)}</td><td>${fmtN(r.cr)}</td>
-      <td title="5 分钟 ${r.cw5} · 1 小时 ${r.cw1h}">${fmtN(r.cw5)}${r.cw1h ? " / " + fmtN(r.cw1h) : ""}</td><td>${fmtN(r.out)}</td><td title="${esc(usRowTip(r))}">${fmtC(r.cost)}${r.tier ? ` <span class="tag">${esc(r.tier)}</span>` : ""}${r.est ? ' <span class="note">估</span>' : ""}</td></tr>`;
-    el.innerHTML = `<table><tr><th class="l">时间</th><th class="l">应用</th><th class="l">供应商</th><th class="l">模型</th><th>新输入</th><th>缓存读</th><th title="5 分钟 / 1 小时">缓存写</th><th>输出</th><th>费用</th></tr>${US.logs.map(row).join("")}</table>` +
-      (US.off < US.total ? `<div class="more"><button id="usMore">再加载 100 条（共 ${US.total}）</button></div>` : `<div class="more dim">共 ${US.total} 条</div>`);
+    if (!quiet || !US.logs.length || quiet === "fresh") { const r = await api(`/api/usage/logs?${usQs()}&offset=0&limit=100`); US.logs = r.rows; US.total = r.total; US.failed = r.failed; US.off = r.rows.length; }
+    const row = r => `<tr><td class="l" title="${new Date(r.ts*1000).toLocaleString("zh-CN", {hour12: false})}">${usWhen(r.ts)}</td><td class="l">${usApp(r.app)}${r.src === "ccswitch" ? ' <span class="tag" title="从 CC Switch 导入的历史">导入</span>' : ""}<small title="${esc(r.provider)}">${r.agent ? "子代理 · " : ""}${esc(r.provider)}</small></td>
+      <td class="l" title="${esc(r.result === "failed" ? "失败的请求没写模型，这是这个会话上一次用的" : r.model)}">${esc(r.model || "—")}${r.effort ? `<small title="思考强度">${esc(US_EFF[r.effort] || r.effort)}</small>` : ""}</td>
+      <td class="l">${usRes(r)}</td><td>${r.speed ? `${r.speed.toFixed(1)} tok/s` : r.dur ? "" : "—"}${r.dur ? `<small>${usDur(r.dur)}</small>` : ""}</td>${r.result === "failed" ? '<td class="dim">—</td>'.repeat(6) + "</tr>" : `<td>${fmtN(r.inp)}</td><td>${fmtN(r.cr)}</td>
+      <td title="5 分钟 ${r.cw5} · 1 小时 ${r.cw1h}">${fmtN(r.cw5)}${r.cw1h ? `<small>1h ${fmtN(r.cw1h)}</small>` : ""}</td><td class="uhit">${r.hit == null ? "—" : (r.hit * 100).toFixed(1) + "%"}</td><td>${fmtN(r.out)}</td><td title="${esc(usRowTip(r))}">${fmtC(r.cost)}${r.tier ? ` <span class="tag">${esc(r.tier)}</span>` : ""}${r.est ? ' <span class="note">估</span>' : ""}</td></tr>`}`;
+    el.innerHTML = `<table class="ulog"><tr><th class="l">时间</th><th class="l">应用 / 供应商</th><th class="l">模型 / 思考强度</th><th class="l">结果</th><th title="会话日志里没有直接写耗时：按「上一条消息或工具结果 → 回复写完」的时间差估算，包含等第一个字的时间；超过 10 分钟的不显示">速度 / 延迟 <span class="note">估</span></th><th>新输入</th><th>缓存读</th><th title="5 分钟 / 1 小时">缓存写</th><th title="缓存读 ÷（新输入 + 缓存读 + 缓存写）">命中率</th><th>输出</th><th>费用</th></tr>${US.logs.map(row).join("")}</table>` +
+      (US.off < US.total ? `<div class="more"><button id="usMore">再加载 100 条（共 ${US.total}）</button></div>` : `<div class="more dim">共 ${US.total} 条</div>`) +
+      (US.failed ? `<div class="more dim">其中 ${US.failed} 条失败，不算进上面的请求数和费用</div>` : "");
     const mb = $("#usMore"); if (mb) mb.onclick = async () => { const r = await api(`/api/usage/logs?${usQs()}&offset=${US.off}&limit=100`); US.logs.push(...r.rows); US.off += r.rows.length; usTab(true); };
   } else if (US.tab === "providers" || US.tab === "models") {
     const list = US.sum[US.tab], isP = US.tab === "providers";
