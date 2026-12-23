@@ -119,7 +119,8 @@ def _relation(p: Path, row: dict) -> dict:
     if o.get("isSidechain") and o.get("agentId"):
         return dict(row, type="subagent", parent=sid, agentId=o["agentId"], subs=0)
     f = bundle.find(p, sid)
-    return dict(row, type="main", sid=sid, subs=len(f["children"]), children=f["children"][:200], sidecar=f["where"], prior=len(f.get("prior") or []))
+    return dict(row, type="main", sid=sid, subs=len(f["children"]), children=f["children"][:200], sidecar=f["where"], prior=len(f.get("prior") or []),
+                desktop=f.get("desktop"))
 
 
 def scan_one(path: str) -> dict:
@@ -354,7 +355,8 @@ def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path
                 pass
         res = {"id": sid, "file": str(f), "cwd": c, "title": r["title"], "resume": TL.resume_cmd(c, sid)}
         if desktop:
-            led.setdefault("regs", []).append(dict({"sid": sid, "cwd": c, "title": r["title"], "mtime": time.time()}, **({"prior": prior} if prior else {})))
+            led.setdefault("regs", []).append(dict({"sid": sid, "cwd": c, "title": r["title"], "mtime": time.time(), "old": old},
+                                                   **({"prior": prior} if prior else {}), **({"spawn": fd["desktop"]} if fd.get("desktop") else {})))
             res["desktop"] = "pending"
         return dict(res, how="lossless", agent_from="claude", subs=subs, prior=len(prior))
     if stop():
@@ -365,6 +367,8 @@ def import_one(path: str, row: dict | None, cwd: str | None, led: dict, od: Path
     c = TL.norm_cwd(cwd or r.get("cwd")) or str(Path.home())
     remap, prior = _write_priors([(ps, raw, pk.get(ps, [])) for ps, raw in r.get("priors") or []], c, led, stop)
     res = TL.write_claude_session(r["raw"], r["title"], c, led, desktop, remap, prior)
+    if desktop and led.get("regs"):                            # 0.6.4：登记时用来接上侧边会话的父会话
+        led["regs"][-1].update(old=r.get("sid"), **({"spawn": r["desktop"]} if r.get("desktop") else {}))
     subs = bundle.write_claude_kids(mine, r.get("sid"), res["id"], Path(res["file"]).parent / res["id"], led, stop)
     tick(p.stat().st_size)
     return dict(res, how=r["how"], agent_from="claude", subs=subs, prior=len(prior))

@@ -14,6 +14,9 @@ Claude Code 把子代理（Task / Agent 工具）的记录放在主会话旁边�
   .jsonl 放在 <导出文件>.ccss/prior/<会话号>.jsonl（它旁边的子代理等放在 prior/<会话号>/ 下），manifest 里 prior 列出顺序；
   .md / .html 藏在 ccss-prior:v1 块里（它的子代理是路径带 prior/<会话号>/ 前缀的 ccss-sub 块）。
   导入：早先的几段各写成一个新会话，当前这段的「派生自」改指新的会话号，桌面端登记里 priorCliSessionIds 也是新的。
+0.6.4：桌面端的侧边会话 / 派生会话（登记里 spawnedFrom）：导出时记下父会话的命令行会话号（parent_cli）和 spawnedFrom 的其余字段
+  （.md / .html 在原始记录的头里，.jsonl 在 manifest 的 main.desktop）；导入时父会话在本机、或者这一批一起导入了，就把关系接上，
+  不在就照旧显示为独立会话。
 导入：子会话写到新会话的 <新会话号>/subagents/ 下，sessionId 统一换成新会话号，agentId 不动（主会话里的 agentId 也不动），
 Claude Code 里照样是「主会话 + 子代理」的层级。批量 / 文件夹导入时，子会话文件归到它的主会话下，不会被当成单独的会话导入。
 """
@@ -122,6 +125,38 @@ def prior_parts(sid: str) -> list[tuple[str, Path]]:
     return out
 
 
+def desktop_rel(sid: str) -> dict | None:
+    """0.6.4：桌面端登记里这个会话是不是某个会话的侧边会话 / 派生会话 → {spawnedFrom: 除父登记号外的字段, parent_cli, parent_title}"""
+    from . import sessions as S, claude_sync as C
+    try:
+        regs = S._claude_registry().get(sid) or []
+        cur = C.visible_key()
+    except Exception:
+        return None
+    for r in sorted(regs, key=lambda r: r["key"] != cur):          # 当前账号的登记优先
+        sf = C._spawn(r["data"])
+        if not sf:
+            continue
+        psid, d = sf["sessionId"], Path(r["path"]).parent
+        pdata = None
+        try:
+            pdata = json.loads((d / C._parent_name(psid)).read_text(encoding="utf-8"))
+        except Exception:
+            for f in d.glob("local_*.json"):
+                try:
+                    j = json.loads(f.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if psid in (j.get("sessionId"), j.get("cliSessionId")) or j.get("sessionId") == "local_" + psid:
+                    pdata = j
+                    break
+        pc = (pdata or {}).get("cliSessionId")
+        if isinstance(pc, str) and pc and pc != sid:
+            return {"spawnedFrom": {k: v for k, v in sf.items() if k != "sessionId"}, "parent_cli": pc,
+                    "parent_title": (pdata or {}).get("title") or sf.get("title") or sf.get("name")}
+    return None
+
+
 def split_prior(kids: list) -> tuple[list, dict[str, list]]:
     """带回来的文件里，prior/<会话号>/… 是早先那几段的子代理等：分出来 → (当前这段的, {会话号: [(源, 相对路径)]})"""
     mine, pri = [], {}
@@ -141,9 +176,11 @@ def export_sidecar(sid: str, main: Path, out: Path, title: str | None = None, cw
     """有子会话、或者是桌面端的接续对话，就在导出文件旁边建 <导出文件>.ccss/ 文件夹；都没有就什么也不做。"""
     kids = children(sid, main)
     priors = prior_parts(sid)
-    if not kids and not priors:
+    drel = desktop_rel(sid)
+    if not kids and not priors and not drel:
         return None
     d = sidecar_dir(out)
+    d.mkdir(parents=True, exist_ok=True)
     files = list(kids)
     for psid, pf in priors:
         files.append((pf, f"{PRIOR}{psid}.jsonl"))
@@ -154,8 +191,10 @@ def export_sidecar(sid: str, main: Path, out: Path, title: str | None = None, cw
         shutil.copy2(f, t)
     man = manifest(sid, kids, title, cwd, out.name)
     man["prior"] = [{"id": psid, "file": f"{PRIOR}{psid}.jsonl"} for psid, _ in priors]
+    if drel:
+        man["main"]["desktop"] = drel
     (d / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"dir": str(d), "subs": len(man["children"]), "files": len(files), "prior": len(priors)}
+    return {"dir": str(d), "subs": len(man["children"]), "files": len(files), "prior": len(priors), "side": bool(drel)}
 
 
 # ---------- 导入：一个主文件带了哪些子会话 ----------
@@ -175,7 +214,8 @@ def find(p: Path, sid: str | None) -> dict:
             if isinstance(e.get("id"), str) and rel.startswith(PRIOR) and ".." not in rel and (d / rel).is_file():
                 prior.append((e["id"], d / rel))
         kids = [k for k in kids if not any(k[1] == f"{PRIOR}{ps}.jsonl" for ps, _ in prior)]
-        return {"kids": kids, "children": man.get("children") or [], "where": d.name, "prior": prior}
+        rel = (man.get("main") or {}).get("desktop")
+        return {"kids": kids, "children": man.get("children") or [], "where": d.name, "prior": prior, "desktop": rel if isinstance(rel, dict) else None}
     if sid and p.stem == sid:               # 直接从 Claude Code 的项目目录里选的原始文件
         kids = claude_children(p, sid)
         if kids:

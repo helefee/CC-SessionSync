@@ -134,7 +134,8 @@ def to_md(raw: bytes, meta: dict) -> str:
     if pri:
         out.extend(["## 接着的对话", ""])
     msgs(es)
-    head = json.dumps({"agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw)}, ensure_ascii=False)
+    head = json.dumps(dict({"agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw)},
+                           **({"desktop": meta["desktop"]} if meta.get("desktop") else {})), ensure_ascii=False)
     b64 = _pack(raw)
     out += ["", f"<!-- ccss-raw:v1 {head}", "\n".join(b64[i:i + 100] for i in range(0, len(b64), 100)), "-->", ""]
     for h, _r, b in pri:
@@ -207,8 +208,8 @@ def to_html(raw: bytes, meta: dict) -> str:
     if pri:
         body.append('<h2>接着的对话</h2>')
     msgs(es)
-    raw_json = json.dumps({"v": 1, "agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw), "title": title,
-                           "cwd": meta.get("cwd"), "data": _pack(raw)}, ensure_ascii=False).replace("</", "<\\/")
+    raw_json = json.dumps(dict({"v": 1, "agent": AGENT, "id": meta.get("id"), "sha256": sha, "size": len(raw), "title": title,
+                                "cwd": meta.get("cwd"), "data": _pack(raw)}, **({"desktop": meta["desktop"]} if meta.get("desktop") else {})), ensure_ascii=False).replace("</", "<\\/")
     return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="generator" content="CC Session Sync {__version__}"><title>{H.escape(title)}</title><style>{CSS}</style></head><body><main>'
             f'<h1>{H.escape(title)}</h1><div class="meta">Claude Code{" · " + H.escape(meta["cwd"]) if meta.get("cwd") else ""} · '
@@ -248,6 +249,7 @@ def export_many(items: list[dict], fmt: str = "md", label: str = "") -> dict:
                 from . import bundle
                 meta["kids"] = bundle.children(sid, f)          # 0.4.8：子代理会话一起带上
                 meta["priors"] = bundle.prior_parts(sid)        # 0.6.3：桌面端接续对话早先的几段，连同它们的子代理
+                meta["desktop"] = bundle.desktop_rel(sid)        # 0.6.4：侧边会话 / 派生会话的父会话
                 for psid, pf in meta["priors"]:
                     meta["kids"] += [(kf, f"{bundle.PRIOR}{psid}/{rel}") for kf, rel in bundle.children(psid, pf)]
             text = to_md(raw, meta) if fmt == "md" else to_html(raw, meta)
@@ -418,7 +420,8 @@ def parse_file(path: str) -> dict:
     es = S.parse_bytes(raw)
     kids = read_kids(text, is_html) if how == "lossless" else []     # 0.4.8：带着的子会话
     priors = read_priors(text, is_html) if how == "lossless" else []   # 0.6.3：桌面端接续对话早先的几段
-    return {"how": how, "priors": priors, "prior": len(priors), "agent": AGENT, "raw": raw, "title": title or p.stem, "cwd": cwd, "file": str(p),
+    rel = (j or {}).get("desktop") if how == "lossless" else None      # 0.6.4：侧边会话的父会话
+    return {"how": how, "priors": priors, "prior": len(priors), "desktop": rel if isinstance(rel, dict) else None, "agent": AGENT, "raw": raw, "title": title or p.stem, "cwd": cwd, "file": str(p),
             "messages": sum(1 for e in es if e["role"] != "tool"), "sid": (j or {}).get("id") if how == "lossless" else None,
             "kids": kids, "subs": sum(1 for _, r in kids if r.endswith(".jsonl") and r.startswith("subagents/")), "type": "main",
             "preview": [dict(e, text=e["text"][:600]) for e in es[:12]], "size": len(raw)}

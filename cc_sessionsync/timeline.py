@@ -189,16 +189,52 @@ def register_desktop(op: str, regs: list[dict]) -> dict:
     if not t:
         return {"ok": False, "error": "没找到桌面端的会话列表文件夹（没装 Claude 桌面端？）；命令行 claude --resume 照样能用"}
     tdir = Path(t["path"])
-    done = []
+    done, made = [], {}
     for r in regs:
         e = _desktop_entry(tdir, r["sid"], r["cwd"], r["title"], r["mtime"], r.get("prior"))
         p = tdir / f"{e['sessionId']}.json"
         S._atomic(p, json.dumps(e, ensure_ascii=False, indent=1).encode("utf-8"))
         led["steps"].append({"t": "created", "path": str(p)})
         done.append(e["sessionId"])
-    led["desktop"] = {"key": t["key"], "entries": done}
+        made[r["sid"]] = (p, e)
+    linked = _link_spawned(tdir, regs, made, led)
+    led["desktop"] = {"key": t["key"], "entries": done, "linked": linked}
     S._save_led(d, led)
     return {"ok": True, "registered": len(done), "folder": t["key"]}
+
+
+def _local_of(tdir: Path, cli: str) -> str | None:
+    """这个文件夹里登记了这个命令行会话的那一条 → 它的登记号（local_…）"""
+    for f in tdir.glob("local_*.json"):
+        try:
+            j = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if j.get("cliSessionId") == cli or cli in (j.get("priorCliSessionIds") or []):
+            return j.get("sessionId") or f.stem
+    return None
+
+
+def _link_spawned(tdir: Path, regs: list[dict], made: dict, led: dict) -> int:
+    """0.6.4：导入的侧边会话 / 派生会话接回父会话：父会话这一批一起导入了就接到它的新登记，本机原来就有就接到原来的登记；
+    都不在就照旧是独立会话（记一条说明）。→ 接上了几个"""
+    old2new = {r["old"]: r["sid"] for r in regs if r.get("old")}
+    n = 0
+    for r in regs:
+        sp = r.get("spawn") or {}
+        pc = sp.get("parent_cli")
+        if not isinstance(pc, str) or r["sid"] not in made:
+            continue
+        pc2 = old2new.get(pc, pc)
+        plocal = made[pc2][1]["sessionId"] if pc2 in made else _local_of(tdir, pc2)
+        if not plocal:
+            led.setdefault("notes", []).append(f"「{r.get('title')}」原来是「{sp.get('parent_title') or '?'}」的侧边会话；父会话不在这个账号里，显示为独立会话")
+            continue
+        p, e = made[r["sid"]]
+        e["spawnedFrom"] = dict(sp.get("spawnedFrom") or {}, sessionId=plocal)
+        S._atomic(p, json.dumps(e, ensure_ascii=False, indent=1).encode("utf-8"))
+        n += 1
+    return n
 
 
 def _finish_regs(od: Path, led: dict) -> dict | None:

@@ -591,7 +591,7 @@ def export(agent: str, sid: str, fmt: str = "md") -> dict:
             m = find(agent, sid) or {}
             b = bundle.export_sidecar(sid, f, out, m.get("title"), m.get("cwd"))
             if b:
-                r.update(subs=b["subs"], sidecar=b["dir"], sidecar_files=b["files"], prior=b.get("prior", 0))
+                r.update(subs=b["subs"], sidecar=b["dir"], sidecar_files=b["files"], prior=b.get("prior", 0), side=b.get("side", False))
         except Exception as e:
             r["warn"] = f"子会话没导出：{type(e).__name__}: {e}"
         return r
