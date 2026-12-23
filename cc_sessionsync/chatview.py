@@ -100,7 +100,7 @@ class _Acc:
             e.update(extra)
 
 
-def _claude_line(d: dict, A: _Acc, sidechain: bool) -> None:
+def _claude_line(d: dict, A: _Acc, sidechain: bool, tmax: int | None = TEXT_MAX) -> None:
     t = d.get("type")
     if t not in ("user", "assistant") or d.get("isMeta") or (d.get("isSidechain") and not sidechain):
         return
@@ -117,18 +117,18 @@ def _claude_line(d: dict, A: _Acc, sidechain: bool) -> None:
                 A.result(b.get("tool_use_id"), _result_text(b.get("content")), bool(b.get("is_error")), extra)
         text = _user_text(c)
         if text.strip() and not any(text.lstrip().startswith(x) for x in S.SKIP_USER):
-            A.add({"role": "user", "text": text[:TEXT_MAX], "ts": ts})
+            A.add({"role": "user", "text": text[:tmax], "ts": ts})
         return
     for b in c if isinstance(c, list) else [{"type": "text", "text": c}] if isinstance(c, str) else []:
         if not isinstance(b, dict):
             continue
         bt = b.get("type")
         if bt == "text" and (b.get("text") or "").strip():
-            A.add({"role": "assistant", "text": b["text"][:TEXT_MAX], "ts": ts})
+            A.add({"role": "assistant", "text": b["text"][:tmax], "ts": ts})
         elif bt in ("thinking", "redacted_thinking"):
             tx = b.get("thinking") or ""
             if tx.strip():
-                A.add({"role": "thinking", "text": _cut(tx), "ts": ts})
+                A.add({"role": "thinking", "text": _cut(tx) if tmax else tx, "ts": ts})
         elif bt == "tool_use":
             name, inp = b.get("name") or "tool", b.get("input") or {}
             e = {"role": "tool", "id": b.get("id"), "name": name, "brief": _brief(name, inp), "input": _input_text(name, inp), "ts": ts}
