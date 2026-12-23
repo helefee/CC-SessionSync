@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """0.4.0：启动先给上次的会话列表（快照），后台按文件头缓存增量刷新；没改过的文件不再打开；列表精简、点开再要详情；大会话只留最后几条；空闲放掉缓存。全在临时目录。"""
-import builtins, os, sys, pathlib, json, tempfile, uuid, time
+import builtins, os, sys, pathlib, json, tempfile, threading, uuid, time
 from pathlib import Path
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
@@ -70,7 +70,12 @@ ok(r2["gen"] == r["gen"] and not READS, "second call in the same run: no file re
 
 # ---------- 重开：先给快照，后台刷新，没改过的文件一个都不读 ----------
 relaunch()
+gate = threading.Event(); real_list_all = S.list_all
+def held_list_all(*a):            # 后台刷新先卡住，拿到快照再放行：不靠谁跑得快
+    gate.wait(20); return real_list_all(*a)
+S.list_all = held_list_all
 t0 = time.time(); raw = ui.H._get(None, "/api/sessions", {}); dt = time.time() - t0
+S.list_all = real_list_all; gate.set()
 v = json.loads(raw["_raw"])
 ok(v["stale"] is True and v.get("cached_at") and len(v["items"]) == n0, f"relaunch: snapshot served immediately ({dt*1000:.0f} ms), stale")
 ok(ui.H._get(None, "/api/sessions/gen", {})["stale"] in (True, False), "gen endpoint")
@@ -82,10 +87,10 @@ v2 = S.list_parsed()
 ok(v2["stale"] is False and len(v2["items"]) == n0 and v2["gen"] == g["gen"], "after refresh: fresh list, same content")
 
 # ---------- 改了一个、加了一个：只读这两个 ----------
+claude(SIDS[5], "改过的标题", "改过", days=0.1)          # 先写好文件再重开：list_view 一叫，后台刷新就开始了
+NEW = str(uuid.uuid4()); claude(NEW, "新来的", "新的", days=0.05)
 relaunch()
 S.list_view()
-claude(SIDS[5], "改过的标题", "改过", days=0.1)
-NEW = str(uuid.uuid4()); claude(NEW, "新来的", "新的", days=0.05)
 wait_refresh()
 ok(sorted(Path(p).stem for p in READS) == sorted([SIDS[5], NEW]), f"incremental: only the changed + new file read ({len(READS)})")
 v3 = S.list_parsed()
@@ -93,13 +98,22 @@ t = {x["id"]: x for x in v3["items"]}
 ok(t[SIDS[5]]["title"] == "改过的标题" and NEW in t and len(v3["items"]) == n0 + 1, "changes show up")
 # 程序开着的时候：马上就是新的（不是快照）
 NEW2 = str(uuid.uuid4()); claude(NEW2, "又一个", "x", days=0.01)
+REUSE = S.REUSE_S; S.REUSE_S = 3600.0            # 机器卡一下也不会超过「两秒内」
 READS.clear(); S.list_parsed(); S.list_parsed()
 ok(not READS, "two requests within 2 s share one computation")
-S._LIST["at"] -= S.REUSE_S + 0.1
+S.REUSE_S = REUSE; S._LIST["at"] -= REUSE + 0.1
 ok(any(x["id"] == NEW2 for x in S.list_parsed()["items"]), "while running: new session visible once the 2 s window passed")
 (H / ".claude" / "projects" / "-proj" / f"{NEW2}.jsonl").unlink()
 ui.H._post(None, "/api/settings", {})            # 任何 POST 之后：下次一定重新看
 ok(not any(x["id"] == NEW2 for x in S.list_parsed()["items"]), "after a POST the list is recomputed at once (deleted session gone)")
+# 列表正算到一半时改了东西：这份是旧的，下次不能接着用
+NEW3 = str(uuid.uuid4()); f3 = claude(NEW3, "马上删", "x", days=0.01)
+def changed_midway(*a):
+    res = real_list_all(*a); f3.unlink(); S.invalidate(); return res
+S.invalidate(); S.list_all = changed_midway
+mid = S.list_parsed(); S.list_all = real_list_all
+ok(any(x["id"] == NEW3 for x in mid["items"]) and not any(x["id"] == NEW3 for x in S.list_parsed()["items"]),
+   "changed while the list was being computed: next request recomputes")
 
 # ---------- 坏缓存 / 上限 / 空闲放内存 ----------
 relaunch()
