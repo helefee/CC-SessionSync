@@ -33,7 +33,7 @@ A session manager for Claude Code — a Windows desktop app that also installs w
   - The installed `CCSessionSync.exe` is also the CLI: `"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`.
 - **pip** (Python 3.10+, Windows / Linux / macOS):
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.2/cc_sessionsync-0.6.2-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.3/cc_sessionsync-0.6.3-py3-none-any.whl"
   # CLI / browser UI only, no window: drop [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -57,6 +57,14 @@ A session manager for Claude Code — a Windows desktop app that also installs w
 - Only the app's own text is translated. **Your session titles and conversation content are never changed.**
 - Developers: all UI text is written in Chinese in the code; `cc_sessionsync/i18n/en.json` maps each Chinese fragment to English.
   `python tools/i18n_extract.py` adds new fragments (as `null`), `--check` fails when one is missing (run in the tests).
+
+## Continued conversations export in full (0.6.3)
+
+- One Claude desktop conversation can span several CLI transcript files. Export used to take only the last file, so the earlier part was lost
+  after exporting and importing again.
+- Exports (.md / .html / .jsonl) now include the earlier parts, oldest first, with their subagents; .md / .html show the earlier conversation first.
+- On import the earlier parts become new sessions and the desktop app shows them joined up again; the preview says how many earlier parts
+  are included, and the whole import can be undone.
 
 ## Import self-check no longer raises false alarms (0.6.2)
 

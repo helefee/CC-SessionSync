@@ -26,7 +26,7 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   - 装好的 `CCSessionSync.exe` 也是命令行：`"%LOCALAPPDATA%\Programs\CCSessionSync\CCSessionSync.exe" status`。
 - **pip**（Python 3.10+，Windows / Linux / macOS）：
   ```bash
-  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.2/cc_sessionsync-0.6.2-py3-none-any.whl"
+  pip install "cc-sessionsync[desktop] @ https://github.com/helefee/CC-SessionSync/releases/download/v0.6.3/cc_sessionsync-0.6.3-py3-none-any.whl"
   # 只要命令行 / 浏览器界面，不要窗口：去掉 [desktop]
   pip install git+https://github.com/helefee/CC-SessionSync
   ```
@@ -39,6 +39,12 @@ Claude Code 的会话管家，Windows 桌面程序（也能 pip 装、命令行�
   检查更新、诊断自检、退出。
 - 界面只听 `127.0.0.1:8766`，每个请求都要带页面里的一次性口令（别的网页 / 程序调不了）。
 - **系统通知**：同步 / 导入做完、排队的改动做完、检测到换号、有新版本。可以在设置里关。
+
+### 接续过的对话导出完整（0.6.3）
+
+- Claude 桌面端的一个对话可能由好几个命令行记录文件接起来。以前导出只拿最后一个文件，早先的对话导出再导入就没了。
+- 现在导出 .md / .html / .jsonl 都会带上早先的几段（老的在前），连同它们的子会话；.md / .html 里先显示早先的对话。
+- 导入时早先的几段各写成新会话，桌面端里照样接起来显示；导入预览里会写「含早先的 N 段对话」，整笔能撤回。
 
 ### 导入自检不再误报（0.6.2）
 
